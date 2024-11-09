@@ -165,13 +165,13 @@ async def updating_sales_data_in_the_table():
     yesterday_format_from_header_dmy = yesterday.strftime(format="%d-%m-%Y")
     yesterday_header_format_dm = yesterday.strftime("%d.%m")
 
-    # if gs_service.check_last_day_header_from_table(yesterday_header_format_dm):
-    #     gs_service.shift_orders_header(day=yesterday_header_format_dm)
-    #     print(f"Добавлен новый заголовок: {yesterday_header_format_dm}")
-    #
-    # if gs_service.check_last_day_header_from_table(yesterday_format_from_header_dmy):
-    #     gs_service.shift_revenue_columns_to_the_left(last_day=yesterday_format_from_header_dmy)
-    #     print(f"Добавлен новый заголовок: {yesterday_format_from_header_dmy}")
+    if gs_service.check_last_day_header_from_table(yesterday_header_format_dm):
+        gs_service.shift_orders_header(day=yesterday_header_format_dm)
+        print(f"Добавлен новый заголовок: {yesterday_header_format_dm}")
+
+    if gs_service.check_last_day_header_from_table(yesterday_format_from_header_dmy):
+        gs_service.shift_revenue_columns_to_the_left(last_day=yesterday_format_from_header_dmy)
+        print(f"Добавлен новый заголовок: {yesterday_format_from_header_dmy}")
     print("Актуализируем данные по артикулам из листа MAIN в лист ПРОДАЖИ")
     # перенос данных с main в продажи
     update_columns_in_purchase_calculation()
@@ -218,4 +218,4 @@ async def test2():
     # todo актуализируем данные в двух таблицах в бд (sales, net_profit_from_sales)
 
 
-asyncio.run(updating_sales_data_in_the_table())
+# asyncio.run(updating_sales_data_in_the_table())
