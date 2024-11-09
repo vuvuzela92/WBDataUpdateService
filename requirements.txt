@@ -1,0 +1,4 @@
+asyncpg
+aiohttp
+python-dotenv
+apscheduler

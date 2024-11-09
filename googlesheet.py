@@ -1,0 +1,274 @@
+import json
+import time
+from datetime import timedelta, datetime
+from pprint import pprint
+
+import pandas
+from gspread.utils import rowcol_to_a1
+
+import gspread
+import requests
+from gspread import Client, service_account
+from utils import get_nm_ids_in_db, column_index_to_letter, get_data_for_nm_ids, subtract_percentage
+import pandas as pd
+
+
+def retry_on_quota_exceeded(max_retries=10, delay=60):
+    def decorator(func):
+        def wrapper(*args, **kwargs):
+            retries = 0
+            while retries < max_retries:
+                try:
+                    return func(*args, **kwargs)
+                except gspread.exceptions.APIError as e:
+                    print(e)
+                    print("time sleep 60 sec [сработал декоратор]")
+                    time.sleep(delay)
+                    retries += 1
+            raise Exception("Не удалось выполнить операцию после нескольких попыток.")
+
+        return wrapper
+
+    return decorator
+
+
+class PCGoogleSheet:
+    def __init__(self, spreadsheet: str, sheet: str, creds_json='creds.json'):
+        self.creds_json = creds_json
+        self.spreadsheet = spreadsheet
+        self.client = self.client_init_json()
+        self.sheet = self.connect_to_sheet(sheet)
+
+    def client_init_json(self) -> Client:
+        """Создание клиента для работы с Google Sheets."""
+        return service_account(filename=self.creds_json)
+
+    def connect_to_sheet(self, sheet: str):
+        """Попытка подключения к Google Sheets с повторными попытками в случае ошибки."""
+        for _ in range(10):
+            try:
+                spreadsheet = self.client.open(self.spreadsheet)
+                return spreadsheet.worksheet(sheet)
+            except (gspread.exceptions.APIError, requests.exceptions.ConnectionError) as e:
+                print(datetime.now())
+                print(e)
+                print("time sleep 60 sec")
+                time.sleep(60)
+        raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
+
+    @retry_on_quota_exceeded()
+    def check_last_day_header_from_table(self, header):
+        headers = self.sheet.row_values(1)
+        if header not in headers:
+            print(f"заголовка {header} нет в таблице")
+            return True
+        else:
+            print(f"Заголовок {header} уже есть в таблице")
+            return False
+
+    def create_lk_articles_dict(self):
+        """Создает словарь из ключей кабинета и его Артикулов"""
+        data = self.sheet.get_all_records()
+        df = pd.DataFrame(data)
+        lk_articles_dict = {}
+        for index, row in df.iterrows():
+
+            article = row['Артикул']
+            lk = row['ЛК'].upper()
+            # profit = str(row['ЧП']).replace("\xa0", "")
+            profit = row['ЧП']
+            # Пропускаем строки с пустыми значениями в столбце "ЛК" "Артикул"
+            if pd.isna(lk) or lk == "":
+                continue
+            if pd.isna(article) or article == "":
+                continue
+            if str(profit).lstrip('-').isdigit() is False:
+                continue
+            if lk.upper() not in lk_articles_dict:
+                lk_articles_dict[lk.upper()] = {}
+            lk_articles_dict[lk.upper()].update({article: profit})
+        return lk_articles_dict
+
+    def shift_orders_header(self, day):
+        all_values = self.sheet.get_all_values()
+        all_formulas = self.sheet.get_all_values(value_render_option='FORMULA')
+        print("смещает столбцы листа ПРОДАЖИ в таблице 'Условный расчет' (столбцы = ЧП по дням)")
+        # Преобразование в DataFrame
+        df_values = pd.DataFrame(all_values[1:], columns=all_values[0])
+        df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
+
+        # Сохраняем формулы из столбцов, которые не попадают в диапазон смещения
+        # formulas_to_preserve = df_formulas.iloc[:, 48:].values
+        formulas_to_preserve = df_formulas.iloc[:, 59:].values
+
+        # Смещение заголовков и содержимого столбцов
+        # header_values = df_values.columns[18:48].tolist()  # Индексы столбцов
+        header_values = df_values.columns[29:59].tolist()  # Индексы столбцов
+        shifted_header_values = header_values[:29]
+        shifted_header_values.insert(0, day)
+        # # Обновление заголовков
+        # df_values.columns = df_values.columns[:18].tolist() + shifted_header_values + df_values.columns[48:].tolist()
+        df_values.columns = df_values.columns[:29].tolist() + shifted_header_values + df_values.columns[59:].tolist()
+
+        df_formulas.columns = df_values.columns  # Обновляем заголовки в формулах
+        # # Смещение содержимого столбцов
+        # df_values.iloc[:, 19:48] = df_values.iloc[:, 18:47].values
+        # df_values.iloc[:, 18] = ""  # Очистка первого столбца
+        df_values.iloc[:, 30:59] = df_values.iloc[:, 29:58].values
+        df_values.iloc[:, 29] = ""  # Очистка первого столбца
+        #
+        # # Восстанавливаем формулы в столбцах, которые не попадают в диапазон смещения
+        # df_formulas.iloc[:, 19:48] = df_formulas.iloc[:, 18:47].values
+        # df_formulas.iloc[:, 18] = ""  # Очистка первого столбца
+        # df_formulas.iloc[:, 48:] = formulas_to_preserve
+        df_formulas.iloc[:, 30:59] = df_formulas.iloc[:, 29:58].values
+        df_formulas.iloc[:, 29] = ""  # Очистка первого столбца
+        df_formulas.iloc[:, 59:] = formulas_to_preserve
+        #
+        # # Преобразование обратно в список списков
+        updated_values = [df_values.columns.tolist()] + df_values.values.tolist()
+        updated_formulas = [df_formulas.columns.tolist()] + df_formulas.values.tolist()
+        #
+        # # Обновление таблицы одним запросом
+        self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
+        self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
+
+    def shift_revenue_columns_to_the_left(self, last_day):
+        """
+        Сдвигает содержимое столбцов (AJ-AQ) с выручкой влево и добавляет новый день в AQ.
+        Функция задумана отрабатывать раз в день.
+        Должна отрабатывать по условию если заголовок AQ это вчерашний день
+        """
+        all_values = self.sheet.get_all_values()
+        all_formulas = self.sheet.get_all_values(value_render_option='FORMULA')
+
+        # Преобразование в DataFrame
+        df_values = pd.DataFrame(all_values[1:], columns=all_values[0])
+        df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
+
+        # Сохраняем формулы из столбцов, которые не попадают в диапазон смещения
+        formulas_to_preserve = df_formulas.iloc[:, 21:].values
+
+        # Смещение заголовков и содержимого столбцов
+        header_values = df_values.columns[14:21].tolist()  # Индексы столбцов
+        shifted_header_values = header_values[1:]
+        shifted_header_values.append(last_day)
+
+        # # Обновление заголовков
+        df_values.columns = df_values.columns[:14].tolist() + shifted_header_values + df_values.columns[21:].tolist()
+
+        df_formulas.columns = df_values.columns  # Обновляем заголовки в формулах
+
+        # Смещение содержимого столбцов
+        df_values.iloc[:, 14:20] = df_values.iloc[:, 15:21].values
+
+        # # Восстанавливаем формулы в столбцах, которые не попадают в диапазон смещения
+        df_formulas.iloc[:, 14:20] = df_formulas.iloc[:, 15:21].values
+        df_formulas.iloc[:, 20] = ""  # Очистка последнего столбца
+        df_formulas.iloc[:, 21:] = formulas_to_preserve
+
+        #
+        # # Преобразование обратно в список списков
+        updated_values = [df_values.columns.tolist()] + df_values.values.tolist()
+        updated_formulas = [df_formulas.columns.tolist()] + df_formulas.values.tolist()
+        #
+        # # Обновление таблицы одним запросом
+        self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
+        self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
+
+    def update_revenue_rows(self, data_json):
+        data = self.sheet.get_all_records(expected_headers=[])
+        df = pd.DataFrame(data)
+
+        # Преобразуем данные из словаря в DataFrame
+        json_df = pd.DataFrame.from_dict(data_json, orient='index')
+
+        # Преобразуем все значения в json_df в типы данных, которые могут быть сериализованы в JSON
+        json_df = json_df.astype(object).where(pd.notnull(json_df), None)
+
+        # Обновите данные в основном DataFrame на основе "Артикул"
+        for index, row in json_df.iterrows():
+            matching_rows = df[df["Артикул"] == index].index
+            for idx in matching_rows:
+                for column in row.index:
+                    if column in df.columns and (pd.isna(df.at[idx, column]) or df.at[idx, column] == ""):
+                        df.at[idx, column] = row[column]
+
+        # Обновите Google Таблицу только для измененных строк
+        updates = []
+        headers = df.columns.tolist()
+        for index, row in json_df.iterrows():
+            matching_rows = df[df["Артикул"] == index].index
+            for idx in matching_rows:
+                row_number = idx + 2  # +2 потому что индексация в Google Таблицах начинается с 1, а первая строка - заголовки
+                for column in row.index:
+                    if column in headers:
+                        # +2 потому что индексация в Google Таблицах начинается с 1 (я хз почему именно в этой таблице нужно делать +2)
+                        column_index = headers.index(column) + 1
+                        column_letter = column_index_to_letter(column_index)
+                        updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
+        self.sheet.batch_update(updates)
+        print("Актуализированы данные по дням в листе ПРОДАЖИ")
+
+    async def get_cost_price_by_articles(self):
+        data = self.sheet.get_all_records()
+        pd_data = pandas.DataFrame(data)
+        headers = list(data[0].keys())
+
+        index_p = 26  # "AA"
+        index_r = 28  # "AC"
+        # Получаем названия заголовков по индексам
+        header_p = headers[index_p]
+        header_r = headers[index_r]
+        tax_and_percent = {
+            'tax': header_r,
+            'percent': header_p
+        }
+        pd_data['Стоимость в закупке (руб.)'] = pd_data['Стоимость в закупке (руб.)'].replace('\xa0', '',
+                                                                                              regex=True)
+        empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
+        # Удаляем строки, содержащие пустые значения в столбце 'A'
+        df_filter = pd_data[
+            ~pd_data['Артикул'].isin(empty_values) & ~pd_data['Стоимость в закупке (руб.)'].isin(empty_values)]
+
+        cost_price_by_article = dict(zip(df_filter['Артикул'], df_filter['Стоимость в закупке (руб.)'].astype(int)))
+        return {"cost_price_by_article": cost_price_by_article, "tax_and_percent": tax_and_percent}
+
+
+def update_columns_in_purchase_calculation():
+    # Дает права на взаимодействие с гугл-таблицами
+    gc = gspread.service_account(filename='creds.json')
+
+    # Таблица из которой берем данные
+    table_from = gc.open("UNIT 2.0 (tested)")
+
+    #  Таблица в которую закидываем данные
+    table_to = gc.open("Условный расчет")
+
+    # Лист откуда берем данные
+    sheet_from = table_from.worksheet('MAIN (tested)').get_all_values()
+    # Лист куда вставляем данные
+    sheet_to = table_to.worksheet('Продажи')
+    sheet_from_df = pd.DataFrame(sheet_from[1:], columns=sheet_from[0])
+    sheet_from_before = sheet_from_df.iloc[:, :3]
+    # Данные для вставки в гугл таблицу
+    sheet_from_before_data = [sheet_from_before.columns.values.tolist()] + sheet_from_before.values.tolist()
+    sheet_to.update(sheet_from_before_data, 'A:C', value_input_option='USER_ENTERED')
+
+    # Данные для вставки в гугл таблицу
+    sheet_from_after = sheet_from_df.iloc[:, 4:10]
+    sheet_from_after_data = [sheet_from_after.columns.values.tolist()] + sheet_from_after.values.tolist()
+    sheet_to.update(sheet_from_after_data, 'E:J', value_input_option='USER_ENTERED')
+
+# # update_columns_in_purchase_calculation()
+# #
+# from settings import Setting
+#
+# test = PCGoogleSheet(
+#     spreadsheet=Setting().SPREADSHEET,
+#     sheet=Setting().SHEET,
+#     creds_json=Setting().CREEDS_FILE_NAME
+# )
+# test.get_cost_price_by_articles()
+# # # for i in range(60):
+# # #     test.check_last_day_header_from_table('11-02')
