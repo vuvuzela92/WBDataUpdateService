@@ -2,3 +2,5 @@ asyncpg
 aiohttp
 python-dotenv
 apscheduler
+pandas
+gspread

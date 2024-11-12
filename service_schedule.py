@@ -8,7 +8,7 @@ import pytz
 
 from DATABASE.database import Database
 from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
-from service import Service, SalesService
+from service import Service, SalesService, OrdersRevenuesService
 from settings import Setting
 from utils import net_profit_calculation
 
@@ -23,14 +23,19 @@ scheduler = AsyncIOScheduler()
 #
 #
 # # Асинхронная задача, которая запускается каждые 5 минут
-# @scheduler.scheduled_job('interval', seconds=2)
-# async def async_job_every_5_minutes():
-#     print(f"Асинхронная задача каждые 2 секунды: {datetime.now()}")
+@scheduler.scheduled_job('interval', minutes=1)
+async def async_job_every_5_minutes():
+    print(f"Асинхронная задача каждые 2 секунды: {datetime.datetime.now()}")
+    # todo получение выручки с воронки
+    # todo получение чп с таблиц "расчет от закупа" и "MAIN"
+    # todo конкатенация данных
+    # todo актуализация данных в бд
+    # todo
 
 
 # Асинхронная задача, которая запускается каждый день в 9 утра по московскому времени
 @scheduler.scheduled_job(CronTrigger(hour=8, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')))
-async def async_job_at_9_am():
+async def add_data_from_table_by_buyouts():
     sales_service = SalesService()
     gs_service = PCGoogleSheet(
         spreadsheet=Setting().SPREADSHEET,
@@ -75,6 +80,14 @@ async def async_job_at_9_am():
     gs_service.update_revenue_rows(result)
 
 
+@scheduler.scheduled_job(CronTrigger(hour=8, minute=20, second=10, timezone=pytz.timezone('Europe/Moscow')))
+async def add_data_from_table_by_orders_and_net_profit():
+    orders = Service()
+    await orders.update_orders_revenue_data_all_account()
+    orders_revenues = OrdersRevenuesService()
+    await orders_revenues.update_purchase_calculation_data()
+
+
 # Запуск асинхронного планировщика
 async def run_scheduler():
     scheduler.start()
@@ -84,5 +97,6 @@ async def run_scheduler():
         pass
 
 
-# Запуск приложения
-asyncio.run(run_scheduler())
+if __name__ == "__main__":
+    print("Запуск приложения 🦍")
+    asyncio.run(run_scheduler())

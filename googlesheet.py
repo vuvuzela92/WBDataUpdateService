@@ -59,6 +59,7 @@ class PCGoogleSheet:
     @retry_on_quota_exceeded()
     def check_last_day_header_from_table(self, header):
         headers = self.sheet.row_values(1)
+        print(headers)
         if header not in headers:
             print(f"заголовка {header} нет в таблице")
             return True
@@ -66,7 +67,7 @@ class PCGoogleSheet:
             print(f"Заголовок {header} уже есть в таблице")
             return False
 
-    def create_lk_articles_dict(self):
+    def create_lk_articles_dict(self, np_columns_name="ЧП"):
         """Создает словарь из ключей кабинета и его Артикулов"""
         data = self.sheet.get_all_records()
         df = pd.DataFrame(data)
@@ -75,8 +76,7 @@ class PCGoogleSheet:
 
             article = row['Артикул']
             lk = row['ЛК'].upper()
-            # profit = str(row['ЧП']).replace("\xa0", "")
-            profit = row['ЧП']
+            profit = row[np_columns_name]
             # Пропускаем строки с пустыми значениями в столбце "ЛК" "Артикул"
             if pd.isna(lk) or lk == "":
                 continue
@@ -132,6 +132,51 @@ class PCGoogleSheet:
         # # Обновление таблицы одним запросом
         self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
         self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
+
+
+
+
+    def shift_revenue_by_orders_headers(self, day):
+
+        all_values = self.sheet.get_all_values()
+        all_formulas = self.sheet.get_all_values(value_render_option='FORMULA')
+        print("смещает столбцы листа ПРОДАЖИ в таблице 'Условный расчет' (столбцы = ЧП по дням)")
+        # Преобразование в DataFrame
+        df_values = pd.DataFrame(all_values[1:], columns=all_values[0])
+        df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
+
+        # Сохраняем формулы из столбцов, которые не попадают в диапазон смещения
+        formulas_to_preserve = df_formulas.iloc[:, 50:].values
+
+        # Смещение заголовков и содержимого столбцов
+        header_values = df_values.columns[20:50].tolist()  # Индексы столбцов
+        print(header_values)
+        shifted_header_values = header_values[:29]
+        shifted_header_values.insert(0, day)
+        # # Обновление заголовков
+        df_values.columns = df_values.columns[:20].tolist() + shifted_header_values + df_values.columns[50:].tolist()
+        #
+        df_formulas.columns = df_values.columns  # Обновляем заголовки в формулах
+        # Смещение содержимого столбцов
+
+        df_values.iloc[:, 21:50] = df_values.iloc[:, 20:49].values
+        df_values.iloc[:, 20] = ""  # Очистка первого столбца
+
+        # Восстанавливаем формулы в столбцах, которые не попадают в диапазон смещения
+        df_formulas.iloc[:, 21:50] = df_formulas.iloc[:, 20:49].values
+        df_formulas.iloc[:, 20] = ""  # Очистка первого столбца
+        df_formulas.iloc[:, 50:] = formulas_to_preserve
+
+        # Преобразование обратно в список списков
+        updated_values = [df_values.columns.tolist()] + df_values.values.tolist()
+        updated_formulas = [df_formulas.columns.tolist()] + df_formulas.values.tolist()
+
+        # Обновление таблицы одним запросом
+        self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
+        self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
+
+
+
 
     def shift_revenue_columns_to_the_left(self, last_day):
         """

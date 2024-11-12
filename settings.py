@@ -18,6 +18,9 @@ class Setting:
     SPREADSHEET: str = os.getenv("SPREADSHEET")
     CREEDS_FILE_NAME: str = os.getenv("CREEDS_FILE_NAME")
     TOKENS_FILE_NAME: str = os.getenv("TOKENS_FILE_NAME")
+    ORDERS_SHEET: str = os.getenv("ORDERS_SHEET")
+    UNIT_SHEET: str = os.getenv("UNIT_SHEET")
+    UNIT_SPREADSHEET: str = os.getenv("UNIT_SPREADSHEET")
 
 
 class DBConfig:

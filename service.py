@@ -1,6 +1,7 @@
 import datetime
 from pprint import pprint
 from DATABASE.database import Database
+from DATABASE.postgresql.repositories.accurate_npd_purchase_calculation import AccurateNetProfitPCTable
 from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.orders_revenues import OrdersRevenuesTable
 from DATABASE.postgresql.repositories.net_profit_from_sales import NetProfitFromSalesTable
@@ -39,18 +40,38 @@ class Service:
         # Получаем текущую дату и время
         current_date = datetime.datetime.now()
 
+        yesterday = current_date - datetime.timedelta(days=1)
+        start_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
+        end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
         # Форматируем даты в нужный формат
-        end_date = current_date.strftime("%Y-%m-%d %H:%M:%S")
-        begin_date = current_date.strftime("%Y-%m-%d 00:00:00")
+        yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+        yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
 
         order_revenues_data = await self.get_orders_revenues_data_by_wb(nm_ids=account_nm_ids[account.upper()],
-                                                                        begin_date=begin_date,
-                                                                        end_date=end_date, token=token,
+                                                                        begin_date=yesterday_begin_date,
+                                                                        end_date=yesterday_end_date, token=token,
                                                                         account=account.upper())
         await self.update_orders_revenues_data_in_db(orders_revenue_data=order_revenues_data, db=db)
 
+        return order_revenues_data
+
     async def update_orders_revenue_data_all_account(self):
+        orders_service = OrdersRevenuesService()
         api_tokens = await get_wb_tokens()
+        gs_main = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().UNIT_SHEET,
+                                spreadsheet=Setting().UNIT_SPREADSHEET)
+        calculations_from_orders = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ORDERS_SHEET,
+                                                 spreadsheet=Setting().SPREADSHEET)
+        # получение чп с листа MAIN и расчет от заказов
+        net_profit_main = gs_main.create_lk_articles_dict(np_columns_name="Чистая прибыль 1ед.")
+        net_profit_calc_from_orders = calculations_from_orders.create_lk_articles_dict()
+        current_time = datetime.datetime.now().time()  # время для ЧП
+
+        # net_profit_main_values = {}
+        net_profit_calc_from_orders_values = {}
+        for account, values in net_profit_calc_from_orders.items():
+            # net_profit_main_values.update(values)
+            net_profit_calc_from_orders_values.update(values)
 
         async with Database() as connection:
             tasks = []
@@ -58,7 +79,24 @@ class Service:
                 task = asyncio.create_task(self.update_orders_revenue_data(account=account, token=token, db=connection))
                 tasks.append(task)
 
-            await asyncio.gather(*tasks)
+            results = await asyncio.gather(*tasks)
+
+            psql_data_update = {}
+            for res_data in results:
+                for article, article_data in res_data.items():
+                    # print(article_data)
+                    if article_data["date"] not in psql_data_update:
+                        psql_data_update[article_data["date"]] = {}
+                    psql_data_update[article_data["date"]][article] = article_data
+
+            # актуализация данных в БД accurate_npd_purchase_calculation (net_profit_main_values)
+            await orders_service.add_data_in_db_psql_purchase_calculation(
+                nm_ids_table_data=net_profit_calc_from_orders_values,
+                net_profit_time=current_time,
+                psql_data_update=psql_data_update,
+                db=connection
+            )
+            # todo актуализация данных в БД accurate_net_profit_data
 
 
 class SalesService:
@@ -153,6 +191,64 @@ class SalesService:
         pass
 
 
+class OrdersRevenuesService:
+    async def add_data_in_db_psql_purchase_calculation(self, psql_data_update, net_profit_time, nm_ids_table_data, db):
+        try:
+            accurate_net_profit_pc_table = AccurateNetProfitPCTable(db=db)
+            print("Смотрим данные в psql_data_update")
+            for date, psql_data in psql_data_update.items():
+                nm_ids_list = list(psql_data.keys())
+                print("Запрос по новым артикулам")
+                psql_new_nm_ids = await accurate_net_profit_pc_table.check_nm_ids(nm_ids=nm_ids_list, account=None,
+                                                                                  date=date)
+                print("новые артикулы которых нет в таблице accurate_npd_purchase_calculation:", psql_new_nm_ids, date)
+                "Добавляем данные в бд psql"
+                if psql_new_nm_ids:  # добавляем новые артикулы в бд psql
+                    # если новых артикулов нет в таблице net_profit, то будут добавлены
+                    await accurate_net_profit_pc_table.add_new_article_net_profit_data(time=net_profit_time,
+                                                                                       data=psql_data,
+                                                                                       nm_ids_net_profit=nm_ids_table_data,
+                                                                                       new_nm_ids=psql_new_nm_ids)
+                    print("артикулы в бд таблицы accurate_npd_purchase_calculation актуализированы")
+
+                # актуализируем информацию по полученному с таблицы чп по артикулам
+                await accurate_net_profit_pc_table.update_net_profit_data(time=net_profit_time,
+                                                                          response_data=psql_data,
+                                                                          nm_ids_table_data=nm_ids_table_data,
+                                                                          date=date)
+            print("актуализированы данные в бд таблицы accurate_npd_purchase_calculation")
+        except KeyError as e:
+            print("[ERROR] (func) add_data_in_db_psql_purchase_calculation, KeyError", e)
+
+    async def update_purchase_calculation_data(self):
+        gs_pc_service = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ORDERS_SHEET,
+                                      spreadsheet=Setting().SPREADSHEET)
+
+        date_object = datetime.datetime.today() - datetime.timedelta(days=1)
+        yesterday = date_object.strftime("%d-%m-%Y")
+        print(yesterday)
+        if gs_pc_service.check_last_day_header_from_table(yesterday):
+            gs_pc_service.shift_revenue_by_orders_headers(day=yesterday)
+            print(f"Добавлен новый заголовок: {yesterday}")
+        print("Актуализируем данные по артикулам из листа MAIN в лист Расчет от заказов")
+        update_columns_in_purchase_calculation()
+        print(" актуализируем данные по продажам из бд в лист Расчет от заказов")
+        async with Database() as connection:
+            purchase_calculation_table = AccurateNetProfitPCTable(db=connection)
+            database_result = await purchase_calculation_table.get_net_profit_by_latest_dates()
+            edit_result = {}
+            for res in database_result:
+                article_id = res['article_id']
+                snp = int(res['snp'])
+                date = str(res['date'])
+                if article_id not in edit_result:
+                    edit_result[article_id] = {}
+                edit_result[article_id][date] = snp
+
+            print(edit_result)
+        gs_pc_service.update_revenue_rows(edit_result)
+
+
 async def updating_sales_data_in_the_table():
     sales_service = SalesService()
     gs_service = PCGoogleSheet(
@@ -182,10 +278,10 @@ async def updating_sales_data_in_the_table():
 
         # получаем данные с таблицы по себесу налогу и проценту по условиям
         sheet_data = await gs_service.get_cost_price_by_articles()
-        # #  данные по продажам за вчерашний день
+        # данные по продажам за вчерашний день
         database_data = await sales_service.get_sales_data_by_db(db=connection, day=yesterday_format_from_resp)
         #
-        # # сводим данные с бд получаем значение ЧП определяем по дням
+        # сводим данные с бд получаем значение ЧП определяем по дням
         result_data = await net_profit_calculation(db_data=database_data, sheet_data=sheet_data)
         # pprint(result_data)
         # print(len(result_data))
@@ -198,24 +294,13 @@ async def updating_sales_data_in_the_table():
     gs_service.update_revenue_rows(result)
 
 
+
+
+
 async def test2():
-    sales_service = SalesService()
-    gs_service = PCGoogleSheet(
-        spreadsheet=Setting().SPREADSHEET,
-        sheet=Setting().SHEET,
-        creds_json=Setting().CREEDS_FILE_NAME
-    )
-    yesterday = datetime.datetime.today() - datetime.timedelta(days=13)
-    yesterday_reformat = yesterday.strftime(format="%Y-%m-%d")
-    yesterday_header_format = yesterday.strftime("%d.%m")
-    #  актуализация по дню
-    #  актуализация артикулов и сопутствующих данных
+    orders = Service()
+    await orders.update_orders_revenue_data_all_account()
+    orders_revenues = OrdersRevenuesService()
+    await orders_revenues.update_purchase_calculation_data()
 
-    # todo получение данных по артикулу, закуп. цене, налогу, проценту... с таблицы Продажи
-
-    # todo получения данных по продажам с апи вб
-    # todo проведение расчета на основе данных по продажам и данных с таблицы
-    # todo актуализируем данные в двух таблицах в бд (sales, net_profit_from_sales)
-
-
-# asyncio.run(updating_sales_data_in_the_table())
+# asyncio.run(test2())
