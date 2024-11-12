@@ -84,7 +84,6 @@ class Service:
             psql_data_update = {}
             for res_data in results:
                 for article, article_data in res_data.items():
-                    # print(article_data)
                     if article_data["date"] not in psql_data_update:
                         psql_data_update[article_data["date"]] = {}
                     psql_data_update[article_data["date"]][article] = article_data
@@ -128,7 +127,6 @@ class SalesService:
                 from_table_result[res["article_id"]] = {}
             from_table_result[res["article_id"]][date_ymd] = int(res['sum_by_sales'])
             from_table_result[res["article_id"]][date_md] = int(res['result_net_profit'])
-        pprint(from_table_result)
         return from_table_result
 
     async def get_sales_data_by_db_latest_days(self, db, days=30):
@@ -245,9 +243,8 @@ class OrdersRevenuesService:
                     edit_result[article_id] = {}
                 edit_result[article_id][date] = snp
 
-            print(edit_result)
         gs_pc_service.update_revenue_rows(edit_result)
-
+        print("данные добавлены в таблицу")
 
 async def updating_sales_data_in_the_table():
     sales_service = SalesService()
@@ -283,18 +280,13 @@ async def updating_sales_data_in_the_table():
         #
         # сводим данные с бд получаем значение ЧП определяем по дням
         result_data = await net_profit_calculation(db_data=database_data, sheet_data=sheet_data)
-        # pprint(result_data)
-        # print(len(result_data))
+
         await sales_service.add_net_profit_sales_data_in_db(db=connection, data=result_data)
 
         # получаем данные с таблицы net_profit_from_sales за последние 30 дней
         result = await sales_service.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
-        pprint(result)
     # update rows
     gs_service.update_revenue_rows(result)
-
-
-
 
 
 async def test2():
