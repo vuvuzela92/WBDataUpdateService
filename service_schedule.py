@@ -57,12 +57,11 @@ async def add_data_from_table_by_buyouts():
 
         # получаем данные с таблицы net_profit_from_sales за последние 30 дней
         result = await sales_service.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
-        pprint(result)
     # update rows
     gs_service.update_revenue_rows(result)
 
 
-@scheduler.scheduled_job(CronTrigger(hour=8, minute=19, second=59, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour=9, minute=24, second=59, timezone=pytz.timezone('Europe/Moscow')))
 async def add_data_from_table_by_orders_and_net_profit():
     orders = Service()
     await orders.update_orders_revenue_data_all_account()
