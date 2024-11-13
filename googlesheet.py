@@ -59,7 +59,6 @@ class PCGoogleSheet:
     @retry_on_quota_exceeded()
     def check_last_day_header_from_table(self, header):
         headers = self.sheet.row_values(1)
-        print(headers)
         if header not in headers:
             print(f"заголовка {header} нет в таблице")
             return True

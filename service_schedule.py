@@ -61,7 +61,7 @@ async def add_data_from_table_by_buyouts():
     gs_service.update_revenue_rows(result)
 
 
-@scheduler.scheduled_job(CronTrigger(hour=9, minute=31, second=59, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour=8, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')))
 async def add_data_from_table_by_orders_and_net_profit():
     orders = Service()
     await orders.update_orders_revenue_data_all_account()
