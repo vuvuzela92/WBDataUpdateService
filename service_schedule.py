@@ -3,6 +3,7 @@ from pprint import pprint
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 import datetime
 import pytz
 
@@ -69,7 +70,7 @@ async def add_data_from_table_by_orders_and_net_profit():
     await orders_revenues.update_purchase_calculation_data()
 
 
-@scheduler.scheduled_job(CronTrigger(hour='*', minute=0, second=0, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(IntervalTrigger(hours=1))
 async def actually_cost_price_in_db():
     print("Акуализация данных по закупочной стоимости в БД")
     service = Service()
