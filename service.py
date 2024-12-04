@@ -26,6 +26,7 @@ from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 class Service:
 
     async def get_and_add_sopost_data(self):
+        """Актуализация данных по закупочной стоимости товаров из таблицы Сопост в БД"""
         gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().SOPOST_SHEET,
                                    spreadsheet=Setting().UNIT_SPREADSHEET)
 
