@@ -62,3 +62,6 @@ class Database:
             async with connection.transaction():
                 yield
 
+    async def copy_records_to_table(self, table_name, records):
+        async with self.acquire() as connection:
+            await connection.copy_records_to_table(table_name, records=records)

@@ -8,7 +8,8 @@ import re
 import math
 
 
-def merge_dicts(d1, d2):
+
+async def merge_dicts(d1, d2):
     result = {}
     for key in d1.keys() | d2.keys():
         result[key] = dict(ChainMap({}, d1.get(key, {}), d2.get(key, {})))
@@ -220,7 +221,7 @@ def get_last_weeks_dates(last_week_count=1):
     return result_dates
 
 
-def process_string(s):
+def process_local_vendor_code(s):
     # Шаблон для извлечения "wild" и цифр
     wild_pattern = r'^wild(\d+).*$'
     word_pattern = r'^[a-zA-Z\s]+$'

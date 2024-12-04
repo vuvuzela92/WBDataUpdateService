@@ -88,6 +88,34 @@ class PCGoogleSheet:
             lk_articles_dict[lk.upper()].update({article: profit})
         return lk_articles_dict
 
+    def create_lk_articles_list(self):
+        """Создает словарь из ключей кабинета и его Артикулов"""
+        data = self.sheet.get_all_records()
+        df = pd.DataFrame(data)
+        lk_articles_dict = {}
+        for index, row in df.iterrows():
+
+            article = row['Артикул']
+            lk = row['ЛК'].upper()
+            # Пропускаем строки с пустыми значениями в столбце "ЛК" "Артикул"
+            if pd.isna(lk) or lk == "":
+                continue
+            if pd.isna(article) or article == "":
+                continue
+
+            # если ячейки, выделенные для изменения, будут иметь число, то они не будут отобраны для обновления данных
+            if True in (str(row['Новая\nДлина (см)']).replace('\xa0', '').isdigit(),
+                        str(row['Новая\nШирина (см)']).replace('\xa0', '').isdigit(),
+                        str(row['Новая\nВысота (см)']).replace('\xa0', '').isdigit(),
+                        str(row['Установить новую цену']).replace('\xa0', '').isdigit(),
+                        str(row['Установить новую скидку %']).replace('\xa0', '').isdigit(),
+                        str(row["Новый остаток"]).replace('\xa0', '').isdigit()):
+                continue
+            if lk.upper() not in lk_articles_dict:
+                lk_articles_dict[lk.upper()] = []
+            lk_articles_dict[lk.upper()].append(article)
+        return lk_articles_dict
+
     def shift_orders_header(self, day):
         all_values = self.sheet.get_all_values()
         all_formulas = self.sheet.get_all_values(value_render_option='FORMULA')
@@ -132,9 +160,6 @@ class PCGoogleSheet:
         self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
         self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
 
-
-
-
     def shift_revenue_by_orders_headers(self, day):
 
         all_values = self.sheet.get_all_values()
@@ -173,9 +198,6 @@ class PCGoogleSheet:
         # Обновление таблицы одним запросом
         self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
         self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
-
-
-
 
     def shift_revenue_columns_to_the_left(self, last_day):
         """
@@ -277,6 +299,21 @@ class PCGoogleSheet:
 
         cost_price_by_article = dict(zip(df_filter['Артикул'], df_filter['Стоимость в закупке (руб.)'].astype(int)))
         return {"cost_price_by_article": cost_price_by_article, "tax_and_percent": tax_and_percent}
+
+    async def get_purchase_cost_from_sopost(self):
+        data = self.sheet.get_all_records(expected_headers=['wild', 'Стоимость в закупке (руб.)'])
+        pd_data = pandas.DataFrame(data)
+        pd_data['Стоимость в закупке (руб.)'] = pd_data['Стоимость в закупке (руб.)'].replace('\xa0', '',
+                                                                                              regex=True)
+
+        empty_values = ['', 'NA', '#N/A', 'None', 'null', '#N/A ()']
+        # Удаляем строки, содержащие пустые значения в столбце 'A'
+        df_filter = pd_data[
+            ~pd_data['wild'].isin(empty_values) & ~pd_data['Стоимость в закупке (руб.)'].isin(empty_values)]
+
+        cost_price_by_lvc = dict(zip(df_filter['wild'], df_filter['Стоимость в закупке (руб.)']))
+
+        return cost_price_by_lvc
 
 
 def update_columns_in_purchase_calculation():

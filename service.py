@@ -1,20 +1,84 @@
 import datetime
 from pprint import pprint
+import asyncio
+
+from settings import get_wb_tokens, Setting
+from utils import net_profit_calculation, merge_dicts, calculate_sum_for_logistic
+
+from googlesheet import PCGoogleSheet, update_columns_in_purchase_calculation
+
+from APIWildberries.content import ListOfCardsContent
+from APIWildberries.marketplace import LeftoversMarketplace, WarehouseMarketplaceWB
+from APIWildberries.prices_and_discounts import ListOfGoodsPricesAndDiscounts
+from APIWildberries.tariffs import CommissionTariffs
+from APIWildberries.statistics import StatisticWB
+from APIWildberries.analytics import AnalyticsNMReport, AnalyticsWarehouseLimits
+
 from DATABASE.database import Database
 from DATABASE.postgresql.repositories.accurate_npd_purchase_calculation import AccurateNetProfitPCTable
 from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.orders_revenues import OrdersRevenuesTable
 from DATABASE.postgresql.repositories.net_profit_from_sales import NetProfitFromSalesTable
-import asyncio
-from APIWildberries.analytics import AnalyticsNMReport
-from googlesheet import PCGoogleSheet, update_columns_in_purchase_calculation
-from settings import get_wb_tokens, Setting
-from utils import net_profit_calculation
-from APIWildberries.statistics import StatisticWB
 from DATABASE.postgresql.repositories.sales_data import SalesTable
+from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 
 
 class Service:
+
+    async def get_and_add_sopost_data(self):
+        gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().SOPOST_SHEET,
+                                   spreadsheet=Setting().UNIT_SPREADSHEET)
+
+        result = await gs_connect.get_purchase_cost_from_sopost()
+        pprint(result)
+        async with Database() as connection:
+            cost_price_table = CostPriceTable(db=connection)
+            await cost_price_table.insert_new_data(result)
+
+    async def get_actually_data_by_account(self, account, token, articles):
+
+        wb_api_content = ListOfCardsContent(token=token)
+        wb_api_price_and_discount = ListOfGoodsPricesAndDiscounts(token=token)
+        commission_traffics = CommissionTariffs(token=token)
+
+        print("Просмотр")
+        task1 = wb_api_content.get_list_of_cards_async(nm_ids_list=articles, limit=100, account=account)
+        task2 = wb_api_price_and_discount.get_log_for_nm_ids_async(filter_nm_ids=articles)
+        task3 = commission_traffics.get_tariffs_box_from_marketplace_async()
+
+        card_from_nm_ids_filter, goods_nm_ids, current_tariffs_data = await asyncio.gather(task1, task2, task3)
+
+        merge_json_data = await merge_dicts(goods_nm_ids, card_from_nm_ids_filter)
+
+        subject_names = set()  # итог всех полученных с карточек предметов
+        for article, data in merge_json_data.items():
+            if "local_vendor_code" in data and data["local_vendor_code"] != "не найдено":
+                subject_names.add(data["subject_name"])  # собираем множество с предметами
+                result_log_value = calculate_sum_for_logistic(
+                    # на лету считаем "Логистика от склада WB до ПВЗ"
+                    for_one_liter=int(current_tariffs_data["boxDeliveryBase"]),
+                    next_liters=int(current_tariffs_data["boxDeliveryLiter"]),
+                    height=int(data['height']),
+                    length=int(data['length']),
+                    width=int(data['width']), )
+                # добавляем результат вычислений в итоговые данные
+                data["logistic_from_wb_wh_to_opp"] = result_log_value
+
+            else:
+                print(article, data)
+        # получение комиссии WB
+        subject_commissions = await commission_traffics.get_commission_on_subject_async(subject_names=subject_names)
+        for card in merge_json_data.values():
+            if subject_commissions is not None:
+                for sc in subject_commissions.items():
+                    if "subject_name" in card and sc[0] == card["subject_name"]:
+                        card["commission_wb"] = sc[1]
+
+        print(account)
+        pprint(merge_json_data)
+        return merge_json_data
+
+    # todo перенести в SERVICE.article
     async def get_nm_ids_by_account(self, account, db):
         """Возвращает список артикулов с ключом аккаунта"""
         async with db.acquire() as connection:
@@ -29,12 +93,14 @@ class Service:
                                                                      begin_date=begin_date, end_date=end_date)
         return orders_revenues_data
 
+    # todo перенести в SERVICE.orders_revenues
     async def update_orders_revenues_data_in_db(self, orders_revenue_data, db):
         """Актуализация данных с воронки в БД в таблице orders_revenues"""
         async with db.acquire() as connection:
             orders_revenue_table = OrdersRevenuesTable(db=connection)
             await orders_revenue_table.update_data(data=orders_revenue_data)
 
+    # todo оставить
     async def update_orders_revenue_data(self, db, account=None, token=None, ):
         account_nm_ids = await self.get_nm_ids_by_account(account=account.upper(), db=db)
         # Получаем текущую дату и время
@@ -100,6 +166,7 @@ class Service:
 
 class SalesService:
 
+    # todo перенести в SERVICE.sales
     async def get_sales_data_by_db(self, db, day):
         sales_table = SalesTable(db=db)
         result = await sales_table.get_group_data(day=day)
@@ -115,6 +182,7 @@ class SalesService:
             }
         return edit_result
 
+    # todo перенести в SERVICE.net_profit_from_sales
     async def get_net_profit_from_sales_data_by_db_latest_days(self, db, days=30):
         net_profit_from_sales = NetProfitFromSalesTable(db=db)
         db_result = await net_profit_from_sales.get_latest_30_days(days=days)
@@ -129,6 +197,7 @@ class SalesService:
             from_table_result[res["article_id"]][date_md] = int(res['result_net_profit'])
         return from_table_result
 
+    # todo перенести в SERVICE.sales
     async def get_sales_data_by_db_latest_days(self, db, days=30):
         sales_table = SalesTable(db=db)
         results = await sales_table.get_latest_30_days(days=days)
@@ -146,6 +215,7 @@ class SalesService:
 
         return latest_days_result
 
+    # todo перенести в SERVICE.sales
     async def get_sales_data_wb(self, account, token, day):
 
         response_sales_data = StatisticWB(token=token, account=account)
@@ -163,12 +233,13 @@ class SalesService:
 
         return count_result
 
+    # todo перенести в SERVICE.sales
     async def add_sales_data_in_db(self, data, db):
 
-        # async with Database() as connection:
         sales = SalesTable(db=db)
         await sales.add_data(data=data)
 
+    # todo перенести в SERVICE.sales
     async def add_all_data_in_db(self, db, day):
         'Добавляем данные за вчерашний день в БД'
         tokens = await get_wb_tokens()
@@ -181,15 +252,15 @@ class SalesService:
         for sales_data in results:
             await self.add_sales_data_in_db(sales_data, db=db)
 
+    # todo перенести в SERVICE.net_profit_from_sales
     async def add_net_profit_sales_data_in_db(self, data, db):
         nps_table = NetProfitFromSalesTable(db=db)
         await nps_table.add_data(data)
 
-    async def check_and_add_headers(self):
-        pass
-
 
 class OrdersRevenuesService:
+
+    # todo оставить в service
     async def add_data_in_db_psql_purchase_calculation(self, psql_data_update, net_profit_time, nm_ids_table_data, db):
         try:
             accurate_net_profit_pc_table = AccurateNetProfitPCTable(db=db)
@@ -218,6 +289,7 @@ class OrdersRevenuesService:
         except KeyError as e:
             print("[ERROR] (func) add_data_in_db_psql_purchase_calculation, KeyError", e)
 
+    # todo оставить в service
     async def update_purchase_calculation_data(self):
         gs_pc_service = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ORDERS_SHEET,
                                       spreadsheet=Setting().SPREADSHEET)
@@ -245,6 +317,7 @@ class OrdersRevenuesService:
 
         gs_pc_service.update_revenue_rows(edit_result)
         print("данные добавлены в таблицу")
+
 
 async def updating_sales_data_in_the_table():
     sales_service = SalesService()
@@ -277,10 +350,9 @@ async def updating_sales_data_in_the_table():
         sheet_data = await gs_service.get_cost_price_by_articles()
         # данные по продажам за вчерашний день
         database_data = await sales_service.get_sales_data_by_db(db=connection, day=yesterday_format_from_resp)
-        #
+
         # сводим данные с бд получаем значение ЧП определяем по дням
         result_data = await net_profit_calculation(db_data=database_data, sheet_data=sheet_data)
-
         await sales_service.add_net_profit_sales_data_in_db(db=connection, data=result_data)
 
         # получаем данные с таблицы net_profit_from_sales за последние 30 дней
@@ -289,10 +361,147 @@ async def updating_sales_data_in_the_table():
     gs_service.update_revenue_rows(result)
 
 
-async def test2():
-    orders = Service()
-    await orders.update_orders_revenue_data_all_account()
-    orders_revenues = OrdersRevenuesService()
-    await orders_revenues.update_purchase_calculation_data()
+async def get_card_data():
+    """Получение данных с карточки (account,article_id,barcode,sku,dimensions) из артикулов с таблицы"""
+    from googlesheet import PCGoogleSheet
+    from settings import Setting
+    tokens = await get_wb_tokens()
+    tasks = []
+    account_articles = PCGoogleSheet(
+        spreadsheet=Setting().UNIT_SPREADSHEET,
+        sheet=Setting().UNIT_SHEET,
+        creds_json=Setting().CREEDS_FILE_NAME
+    ).create_lk_articles_list()
+    for account, token in tokens.items():
+        nm_ids = account_articles[account.upper()]
+        list_of_cards = ListOfCardsContent(token=token)
+        task = asyncio.create_task(list_of_cards.get_list_of_cards_async(nm_ids_list=nm_ids, account=account))
+        tasks.append(task)
 
-# asyncio.run(test2())
+    gather_results = await asyncio.gather(*tasks)
+    result = {}
+    for res in gather_results:
+        result.update(res)
+
+    return result
+
+
+async def get_price_and_discount_data():
+    """Получение данных цены и скидки артикулов по всем кабинетам """
+    from googlesheet import PCGoogleSheet
+    from settings import Setting
+    tokens = await get_wb_tokens()
+    account_articles = PCGoogleSheet(
+        spreadsheet=Setting().UNIT_SPREADSHEET,
+        sheet=Setting().UNIT_SHEET,
+        creds_json=Setting().CREEDS_FILE_NAME
+    ).create_lk_articles_list()
+    tasks = []
+    for account, token in tokens.items():
+        nm_ids = account_articles[account.upper()]
+        price_disc = ListOfGoodsPricesAndDiscounts(token=token)
+        task = asyncio.create_task(price_disc.get_log_for_nm_ids_async(filter_nm_ids=nm_ids, account=account))
+        tasks.append(task)
+
+    together_results = await asyncio.gather(*tasks)
+
+    result = {}
+    for res in together_results:
+        result.update(res)
+    pprint(result)
+    print(len(result))
+
+
+async def get_quantity_from_wb_warehouse(articles_data):
+    """Получение остатков со складов WB разделенный по складам из данных функции get_card_data"""
+    tokens = await get_wb_tokens()
+    accounts_barcodes = {}
+    articles_data = await get_card_data()
+
+    for article, data in articles_data.items():
+        account = data['account']
+        barcode = data['barcode']
+        if account not in accounts_barcodes:
+            accounts_barcodes[account] = {}
+        accounts_barcodes[account][barcode] = {"article_id": article}
+
+    for account, token in tokens.items():
+
+        wh_analytics = AnalyticsWarehouseLimits(token=token)
+        task_id = wh_analytics.create_report()
+        wb_warehouse_qty = await wh_analytics.check_data_by_task_id(task_id=task_id)
+        if task_id is not None and len(wb_warehouse_qty) > 0:
+            if wb_warehouse_qty:
+                for wh_data in wb_warehouse_qty:
+                    if wh_data["barcode"] in accounts_barcodes[account]:
+                        accounts_barcodes[account][wh_data["barcode"]].update(
+                            {"warehouses": wh_data["warehouses"], "full_qty": wh_data["quantityWarehousesFull"]})
+
+    pprint(accounts_barcodes)
+    return accounts_barcodes
+
+
+async def get_quantity_from_mp_warehouse(account, token, barcodes):
+    leftovers_mp = LeftoversMarketplace(token=token)
+    warehouse_wb = WarehouseMarketplaceWB(token=token)
+
+    account_warehouses = await warehouse_wb.get_account_warehouse_async()
+    barcodes_quantity_result = []
+    for warehouse_id in account_warehouses:
+        bqs_result = await leftovers_mp.get_amount_from_warehouses_async(
+            warehouse_id=warehouse_id['id'],
+            barcodes=barcodes)
+        barcodes_quantity_result.extend(bqs_result)
+
+    return {account: barcodes_quantity_result}
+
+
+async def get_full_quantity_from_mp_warehouse(article_data):
+    tokens = await get_wb_tokens()
+    accounts_barcodes = {}
+    articles_data = await get_card_data()
+
+    for article, data in articles_data.items():
+        account = data['account']
+        barcode = data['barcode']
+        if account not in accounts_barcodes:
+            accounts_barcodes[account] = []
+            accounts_barcodes[account].append(barcode)
+
+    tasks = []
+    for account, token in tokens.items():
+        task = asyncio.create_task(
+            get_quantity_from_mp_warehouse(account=account, barcodes=accounts_barcodes[account], token=token))
+        tasks.append(task)
+    results = await asyncio.gather(*tasks)
+    for res in results:
+        print(res)
+
+
+async def test():
+    account_articles = PCGoogleSheet(
+        spreadsheet=Setting().UNIT_SPREADSHEET,
+        sheet=Setting().UNIT_SHEET,
+        creds_json=Setting().CREEDS_FILE_NAME
+    ).create_lk_articles_list()
+    tasks = []
+    for account, nm_ids in account_articles.items():
+        tokens = await get_wb_tokens()
+        token = tokens[account.capitalize()]
+        service = Service()
+        task = asyncio.create_task(service.get_actually_data_by_account(
+            token=token,
+            account=account,
+            articles=nm_ids
+        ))
+        tasks.append(task)
+
+    together_results = await asyncio.gather(*tasks)
+    add_in_db_result = {}
+
+    for res in together_results:
+        add_in_db_result.update(res)
+
+    pprint(add_in_db_result)
+    print(len(add_in_db_result))
+

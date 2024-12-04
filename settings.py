@@ -21,6 +21,7 @@ class Setting:
     ORDERS_SHEET: str = os.getenv("ORDERS_SHEET")
     UNIT_SHEET: str = os.getenv("UNIT_SHEET")
     UNIT_SPREADSHEET: str = os.getenv("UNIT_SPREADSHEET")
+    SOPOST_SHEET: str = os.getenv("SOPOST_SHEET")
 
 
 class DBConfig:

@@ -3,6 +3,7 @@ import json
 import time
 from pprint import pprint
 
+import aiohttp
 # import requests
 from aiohttp import ClientSession
 
@@ -74,13 +75,12 @@ class ListOfGoodsPricesAndDiscounts:
         pprint(nm_ids)
         return nm_ids_list
 
-    async def get_price_discount_data(self, filter_nm_ids) -> json:
+    async def get_log_for_nm_ids_async(self, filter_nm_ids, account=None) -> dict:
         """Получение цен и скидок по совпадению с nmID"""
         url = self.url.format("filter")
         nm_ids = [*filter_nm_ids]
         nm_ids_list = {}
-        print("попали в функцию get_log_for_nm_ids")
-        print(filter_nm_ids)
+        print("В функции get_log_for_nm_ids")
         offset = 0
         limit = 1000
         while True:
@@ -89,34 +89,47 @@ class ListOfGoodsPricesAndDiscounts:
                 "offset": offset,
             }
 
-            try:
-                for i in range(1, 10):
+            for i in range(1, 10):
+                try:
                     async with ClientSession() as session:
                         async with session.get(url, headers=self.headers, params=params) as response:
                             response_result = await response.json()
-                            if response.status == 200:
-                                for card in response_result["data"]["listGoods"]:
-                                    if card["nmID"] in nm_ids:
-                                        nm_ids_list[card["nmID"]] = {
-                                            "price": card["sizes"][0]["price"],
-                                            "discount": card["discount"]
-                                        }
-                                        nm_ids.remove(card["nmID"])
-
+                            if "data" in response_result:
+                                if response_result['data'] is not None:
+                                    for card in response_result["data"]["listGoods"]:
+                                        if card["nmID"] in nm_ids:
+                                            nm_ids_list[card["nmID"]] = {
+                                                "price": card["sizes"][0]["price"],
+                                                "discount": card["discount"]
+                                            }
+                                            nm_ids.remove(card["nmID"])
+                                    break
+                                else:
+                                    break
+                            elif len(response_result) == 0:
+                                break
+                            elif response.status == 429:
+                                print(nm_ids)
+                                print("попытка:", i, "sleep 10 sec")
+                                await asyncio.sleep(10)
+                                continue
                             else:
-                                await asyncio.sleep(30)
-                                print(
-                                    f"[ERROR] Метод АПИ просмотра цен и скидок STATUS CODE: {response.status}. Попытка {i}")
-            except Exception as e:
-                print(e)
-                break
+                                break
+                except (aiohttp.ClientError, aiohttp.ClientResponseError) as e:
+                    print(e, "sleep 36 sec")
+                    await asyncio.sleep(36)
 
-            if len(nm_ids) == 0:
+            print("Дошел до условия прерывания бесконечного цикла")
+            print("offset", offset)
+            if len(nm_ids) == 0 or i == 9 or "data" not in response_result or response_result['data'] is None or \
+                    response_result["data"]["listGoods"] is None or len(response_result["data"]["listGoods"]) == 0:
+                print("прерывание бесконечного цикла")
+                # для того что бы прервать бесконечный цикл
                 break
-            else:
+            else:  # пагинация
                 offset += limit
         if len(nm_ids) != 0:
-            print("(get_price_discount_data) Нет данных по артикулам:", nm_ids)
+            print(f"в запросе просмотра цен есть невалидные артикулы -> {account}:", nm_ids)
         return nm_ids_list
 
 # def add_new_price_and_discount(self, data: list, step=1000):
@@ -126,7 +139,7 @@ class ListOfGoodsPricesAndDiscounts:
 #         for _ in range(10):
 #             try:
 #                 response = requests.post(url=url, headers=self.headers, json={"data": butch_data})
-#                 print("Артиклы на изменение цены:", butch_data)
+#                 print("Артикулы на изменение цены:", butch_data)
 #                 print("price and discount edit result:", response.json())
 #                 time.sleep(2)
 #                 if (response.status_code in (200, 208) or response.json()['errorText'] in

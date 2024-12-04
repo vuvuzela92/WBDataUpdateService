@@ -1,8 +1,10 @@
+import asyncio
 import datetime
 import time
 from pprint import pprint
 
 import requests
+import aiohttp
 
 
 class Tariffs:
@@ -36,6 +38,35 @@ class CommissionTariffs:
                     break
         return result_commission_data
 
+    async def get_commission_on_subject_async(self, subject_names) -> dict | None:
+        url = self.url.format("commission")
+        result_commission_data = {}
+
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url, headers=self.headers) as response:
+                    response_result = await response.json()
+                    if response.status != 200:
+                        print(response_result)
+                    if response.status == 429:
+                        print("[ERROR] 429 Просмотр комиссии по Предметам. Повторная попытка через минуту")
+                        await asyncio.sleep(60)
+                        async with aiohttp.ClientSession() as session2:
+                            async with session2.get(url, headers=self.headers) as response2:
+                                response_result = await response2.json()
+
+                    for subject_name in subject_names:
+                        for i in response_result["report"]:
+                            if i["subjectName"] == subject_name:
+                                result_commission_data[subject_name] = i['kgvpMarketplace']
+                                break
+                    return result_commission_data
+
+        except (aiohttp.ClientError, aiohttp.ClientResponseError, Exception) as e:
+            print(response_result)
+            print(e)
+            return None
+
     def get_tariffs_box_from_marketplace(self, date: datetime.date.today() = datetime.date.today()) -> dict or None:
         url = self.url.format("box")
 
@@ -53,4 +84,29 @@ class CommissionTariffs:
                 return current_tariffs_data  # 'boxDeliveryBase': '...', 'boxDeliveryLiter': '...'
 
         else:
+            return None
+
+    async def get_tariffs_box_from_marketplace_async(self) -> dict or None:
+        url = self.url.format("box")
+
+        date = str(datetime.date.today())
+        params = {
+            "date": date
+        }
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url=url, headers=self.headers, params=params) as response:
+                    response_result = await response.json()
+
+                    for warehouse_data in response_result["response"]["data"]["warehouseList"]:
+                        if warehouse_data["warehouseName"] == "Маркетплейс":
+                            current_tariffs_data = {'boxDeliveryBase': warehouse_data['boxDeliveryBase'],
+                                                    'boxDeliveryLiter': warehouse_data['boxDeliveryLiter']}
+
+                            return current_tariffs_data  # 'boxDeliveryBase': '...', 'boxDeliveryLiter': '...'
+
+                        else:
+                            return None
+        except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
+            print(e)
             return None

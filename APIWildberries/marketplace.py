@@ -1,6 +1,9 @@
+import asyncio
 import time
 
 import requests
+
+import aiohttp
 
 
 class Wildberries:
@@ -78,6 +81,39 @@ class LeftoversMarketplace:
                     )
         return barcodes_quantity
 
+    async def get_amount_from_warehouses_async(self, warehouse_id, barcodes, step=1000):
+        url = self.url.format(f"{warehouse_id}")
+        barcodes_quantity = []
+
+        for start in range(0, len(barcodes), step):
+            barcodes_part = barcodes[start: start + step]
+
+            json_data = {
+                "skus": barcodes_part
+            }
+
+            for i in range(10):
+                try:
+                    async with aiohttp.ClientSession() as session:
+                        async with session.post(url=url, headers=self.headers, json=json_data) as response:
+                            response_result = await response.json()
+
+                            stocks = response_result["stocks"]
+                            if len(stocks) > 0:
+                                for stock in stocks:
+                                    barcodes_quantity.append(
+                                        {
+                                            "Баркод": stock["sku"],
+                                            "остаток": stock["amount"]
+                                        })
+
+                                break
+                except aiohttp.ClientError as e:
+                    print(e, "sleep 36")
+                    await asyncio.sleep(36)
+
+        return barcodes_quantity
+
     def edit_amount_from_warehouses(self, warehouse_id, edit_barcodes_list, step=1000):
         url = self.url.format(f"{warehouse_id}")
         for start in range(0, len(edit_barcodes_list), step):
@@ -118,3 +154,14 @@ class WarehouseMarketplaceWB:
                 print(e)
 
         return response.json()
+
+    async def get_account_warehouse_async(self):
+        for i in range(10):
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(url=self.url, headers=self.headers) as response:
+                        response_result = await response.json()
+                        return response_result
+            except aiohttp.ClientError as e:
+                print(e, "sleep 36 sec")
+                await asyncio.sleep(36)
