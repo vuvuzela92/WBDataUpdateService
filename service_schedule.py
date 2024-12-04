@@ -69,11 +69,12 @@ async def add_data_from_table_by_orders_and_net_profit():
     await orders_revenues.update_purchase_calculation_data()
 
 
-@scheduler.scheduled_job(CronTrigger(hour='*', minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour='*', minute='*', second='*', timezone=pytz.timezone('Europe/Moscow')))
 async def actually_cost_price_in_db():
+    print("Акуализация данных по закупочной стоимости в БД")
     service = Service()
     await service.get_and_add_sopost_data()
-
+    print("Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено.")
 
 # Запуск асинхронного планировщика
 async def run_scheduler():

@@ -31,7 +31,6 @@ class Service:
                                    spreadsheet=Setting().UNIT_SPREADSHEET)
 
         result = await gs_connect.get_purchase_cost_from_sopost()
-        pprint(result)
         async with Database() as connection:
             cost_price_table = CostPriceTable(db=connection)
             await cost_price_table.insert_new_data(result)
