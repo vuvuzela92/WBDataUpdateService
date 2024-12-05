@@ -81,6 +81,12 @@ async def actually_cost_price_in_db():
         f"[INFO] Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено. Время выполнения:{end_time}")
 
 
+@scheduler.scheduled_job(CronTrigger(hour="*", timezone=pytz.timezone('Europe/Moscow')))
+async def test():
+    current_datetime = datetime.datetime.today()
+    print(current_datetime, "тестирование параметров декоратора")
+
+
 # Запуск асинхронного планировщика
 async def run_scheduler():
     scheduler.start()
@@ -91,5 +97,6 @@ async def run_scheduler():
 
 
 if __name__ == "__main__":
-    print("Запуск приложения 🦍")
+    start_time = datetime.datetime.today()
+    print(f"[INFO {start_time}]Запуск приложения 🦍")
     asyncio.run(run_scheduler())

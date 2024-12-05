@@ -36,7 +36,10 @@ class Service:
             await cost_price_table.insert_new_data(result)
 
     async def get_actually_data_by_account(self, account, token, articles):
-
+        """Получение данных по кабинету:
+              article_id, account, length, width, height, barcode, local_vendor_code, vendor_code,
+              skus, photo, logistic_from_wb_wh_to_opp, commission_wb, price, discount, subject_name,
+        """
         wb_api_content = ListOfCardsContent(token=token)
         wb_api_price_and_discount = ListOfGoodsPricesAndDiscounts(token=token)
         commission_traffics = CommissionTariffs(token=token)
@@ -504,5 +507,3 @@ async def test():
 
     pprint(add_in_db_result)
     print(len(add_in_db_result))
-
-
