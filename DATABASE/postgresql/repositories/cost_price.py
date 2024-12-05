@@ -43,7 +43,7 @@ class CostPriceTable:
             )
         ''')
 
-        # Вставка данных в временные таблицы
+        # Вставка данных во временные таблицы
         if numeric_records:
             await self.db.copy_records_to_table('temp_numeric', records=numeric_records)
 

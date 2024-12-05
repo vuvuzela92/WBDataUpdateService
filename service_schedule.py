@@ -47,10 +47,10 @@ async def add_data_from_table_by_buyouts():
 
         # получаем данные с таблицы по себесу налогу и проценту по условиям
         sheet_data = await gs_service.get_cost_price_by_articles()
-        # #  данные по продажам за вчерашний день
+        # данные по продажам за вчерашний день
         database_data = await sales_service.get_sales_data_by_db(db=connection, day=yesterday_format_from_resp)
-        #
-        # # сводим данные с бд получаем значение ЧП определяем по дням
+
+        # сводим данные с бд получаем значение ЧП определяем по дням
         result_data = await net_profit_calculation(db_data=database_data, sheet_data=sheet_data)
         # pprint(result_data)
         # print(len(result_data))
@@ -58,7 +58,7 @@ async def add_data_from_table_by_buyouts():
 
         # получаем данные с таблицы net_profit_from_sales за последние 30 дней
         result = await sales_service.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
-    # update rows
+
     gs_service.update_revenue_rows(result)
 
 
@@ -72,10 +72,14 @@ async def add_data_from_table_by_orders_and_net_profit():
 
 @scheduler.scheduled_job(IntervalTrigger(hours=1))
 async def actually_cost_price_in_db():
-    print("Акуализация данных по закупочной стоимости в БД")
+    current_datetime = datetime.datetime.today()
+    print(f"[INFO {current_datetime}] Актуализация данных по закупочной стоимости в БД")
     service = Service()
     await service.get_and_add_sopost_data()
-    print("Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено.")
+    end_time = datetime.datetime.today() - current_datetime
+    print(
+        f"[INFO] Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено. Время выполнения:{end_time}")
+
 
 # Запуск асинхронного планировщика
 async def run_scheduler():
