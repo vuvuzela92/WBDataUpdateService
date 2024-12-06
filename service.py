@@ -482,6 +482,7 @@ async def get_full_quantity_from_mp_warehouse(article_data):
 
 
 async def test():
+    """Выгрузка с АПИ данные карточек по всем кабинетам"""
     account_articles = PCGoogleSheet(
         spreadsheet=Setting().UNIT_SPREADSHEET,
         sheet=Setting().UNIT_SHEET,
@@ -507,3 +508,16 @@ async def test():
 
     pprint(add_in_db_result)
     print(len(add_in_db_result))
+
+
+async def test2():
+    gs_connect = PCGoogleSheet(
+        spreadsheet=Setting().SPREADSHEET,
+        sheet=Setting().SHEET,
+        creds_json=Setting().CREEDS_FILE_NAME
+    )
+    print("попытка очистки строк")
+    await gs_connect.clean_rows_save_formulas()
+    print("очистка завершена")
+
+# asyncio.run(test2())

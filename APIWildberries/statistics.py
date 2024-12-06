@@ -1,3 +1,4 @@
+import asyncio
 from pprint import pprint
 
 from aiohttp import ClientSession
@@ -22,7 +23,12 @@ class StatisticWB:
             "flag": flag
         }
 
-        async with ClientSession() as session:
-            async with session.get(url=url, headers=self.headers, params=params) as response:
-                response_result = await response.json()
-                return response_result
+        for i in range(10):
+            async with ClientSession() as session:
+                async with session.get(url=url, headers=self.headers, params=params) as response:
+                    if response.status == 429:
+                        print("response status code",response.status,"sleep 60 sec")
+                        await asyncio.sleep(60)
+                        continue
+                    response_result = await response.json()
+                    return response_result

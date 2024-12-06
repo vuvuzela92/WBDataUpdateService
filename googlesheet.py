@@ -315,6 +315,73 @@ class PCGoogleSheet:
 
         return cost_price_by_lvc
 
+    async def clean_rows(self):
+        """Устаревший метод очистки содержимого таблицы"""
+        # Функция для конвертации столбца в число
+        def col_to_num(col):
+            num = 0
+            for c in col:
+                num = num * 26 + (ord(c.upper()) - ord('A') + 1)
+            return num
+
+        # 3. Чтение данных в DataFrame
+        data = self.sheet.get_all_values()
+        header = data[0]
+        values = data[1:]
+        df = pd.DataFrame(values, columns=header)
+
+        # 4. Конвертация столбцов "O" и "BG" в числовые индексы
+        start_col = col_to_num('O') - 1  # Минус 1 для нулевой индексации в pandas
+        end_col = col_to_num('BG') - 1
+
+        # 5. Очистка содержимого указанных столбцов
+        df.iloc[:, start_col:end_col + 1] = ''
+
+        # 6. Обновление листа в Google Sheets
+        self.sheet.update([header] + df.values.tolist(), value_input_option='USER_ENTERED')
+
+    async def clean_rows_save_formulas(self):
+        def col_letter_to_index(col):
+            index = 0
+            for char in col:
+                index = index * 26 + (ord(char.upper()) - ord('A') + 1)
+            return index
+
+        START_COLUMN = 'O'
+        END_COLUMN = 'BG'
+        START_ROW = 2  # Start from row 2 to preserve headers
+
+        start_col_index = col_letter_to_index(START_COLUMN)
+        col_values = self.sheet.col_values(start_col_index)
+        last_row = len(col_values)
+
+        # Define the range to clear
+        start_cell = f'{START_COLUMN}{START_ROW}'
+        end_cell = f'{END_COLUMN}{last_row}'
+        range_to_clear = f'{start_cell}:{end_cell}'
+
+        # Calculate the number of rows and columns to clear
+        num_rows = last_row - START_ROW + 1
+        num_cols = col_letter_to_index(END_COLUMN) - col_letter_to_index(START_COLUMN) + 1
+
+        # Prepare a list of empty values to update
+        empty_values = [[''] * num_cols for _ in range(num_rows)]
+
+        # Update the range with empty values
+        try:
+            self.sheet.update(range_to_clear, empty_values)
+        except gspread.exceptions.APIError as e:
+            # Handle rate limit errors by waiting and retrying
+            if 'Rate Limit Exceeded' in str(e):
+                time.sleep(60)  # Wait for a minute
+                self.sheet.update(range_to_clear, empty_values)
+            else:
+                raise e
+
+        print(f'Values in range {START_COLUMN}{START_ROW}:{END_COLUMN}{last_row} have been cleared.')
+
+
+
 
 def update_columns_in_purchase_calculation():
     # Дает права на взаимодействие с гугл-таблицами

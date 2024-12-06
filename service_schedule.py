@@ -33,7 +33,11 @@ async def add_data_from_table_by_buyouts():
     if gs_service.check_last_day_header_from_table(yesterday_header_format_dm):
         gs_service.shift_orders_header(day=yesterday_header_format_dm)
         print(f"Добавлен новый заголовок: {yesterday_header_format_dm}")
-
+        try:
+            await gs_service.clean_rows_save_formulas()
+            print("Ячейки в листе Продажи очищены")
+        except:
+            print("[ERROR].Попытка очистки ячеек в листе Продажи.Неотслеживаемая ошибка")
     if gs_service.check_last_day_header_from_table(yesterday_format_from_header_dmy):
         gs_service.shift_revenue_columns_to_the_left(last_day=yesterday_format_from_header_dmy)
         print(f"Добавлен новый заголовок: {yesterday_format_from_header_dmy}")
@@ -98,5 +102,5 @@ async def run_scheduler():
 
 if __name__ == "__main__":
     start_time = datetime.datetime.today()
-    print(f"[INFO {start_time}]Запуск приложения 🦍")
+    print(f"[INFO {start_time} Запуск приложения 🦍]")
     asyncio.run(run_scheduler())
