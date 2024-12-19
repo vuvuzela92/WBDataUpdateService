@@ -5,6 +5,28 @@ class NetProfitFromSalesTable:
     def __init__(self, db):
         self.db = db
 
+    async def get_buyouts_count_by_day(self, day):
+        """получение данных по количеству выкупов + wild (таблица article)"""
+        query = """
+        SELECT nm_id, local_vendor_code, count_by_sales, date FROM article 
+                INNER JOIN net_profit_from_sales 
+        ON article.nm_id = net_profit_from_sales.article_id 
+        WHERE net_profit_from_sales."date" = $1;
+        """
+        result = await self.db.fetch(query, day)
+
+    async def get_buyouts_count_by_interval_days(self, day_start, day_end):
+        query = """
+        SELECT nm_id, local_vendor_code, count_by_sales, date 
+        FROM article 
+        INNER JOIN net_profit_from_sales 
+        ON article.nm_id = net_profit_from_sales.article_id 
+        WHERE net_profit_from_sales."date" BETWEEN $1 AND $2;
+        """
+        result = await self.db.fetch(query, day_start, day_end)
+
+        return result
+
     async def get_latest_30_days(self, days=30):
         query = """
         WITH latest_dates AS (
@@ -49,4 +71,3 @@ class NetProfitFromSalesTable:
                 )
                 for item in batch
             ])
-

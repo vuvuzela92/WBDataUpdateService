@@ -8,3 +8,4 @@ poligon.py
 some_scripts.py
 get_sales_data.py
 sales_november.json
+mongo_db_test.py
