@@ -9,7 +9,7 @@ import pytz
 
 from DATABASE.database import Database
 from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
-from service import Service, SalesService, OrdersRevenuesService
+from service import Service, SalesService, OrdersRevenuesService, AssemblyTaskService
 from settings import Setting
 from utils import net_profit_calculation
 
@@ -89,6 +89,12 @@ async def actually_cost_price_in_db():
 
 
 @scheduler.scheduled_job(CronTrigger(hour="*", timezone=pytz.timezone('Europe/Moscow')))
+async def actualize_assembly_tasks_by_wild_from_table():
+    assembly__task = AssemblyTaskService()
+    await assembly__task.add_assembly_tasks_by_wild_from_table()
+
+
+@scheduler.scheduled_job(CronTrigger(hour="*", timezone=pytz.timezone('Europe/Moscow')))
 async def test():
     current_datetime = datetime.datetime.today()
     print(current_datetime, "тестирование параметров декоратора")
@@ -105,5 +111,5 @@ async def run_scheduler():
 
 if __name__ == "__main__":
     start_time = datetime.datetime.today()
-    print(f"[INFO {start_time} Запуск приложения 🦍]")
+    print(f"[INFO] {start_time} Запуск приложения 🦍")
     asyncio.run(run_scheduler())

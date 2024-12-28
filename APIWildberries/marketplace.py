@@ -1,8 +1,9 @@
 import asyncio
+import datetime
 import time
+from pprint import pprint
 
 import requests
-
 import aiohttp
 
 
@@ -19,11 +20,61 @@ class MarketplaceWB:
 class AssemblyTasksMarketplaceWB:
     """API складов маркетплейс"""
 
-    def __init__(self, token):
-        self.url = "https://marketplace-api.wildberries.ru/api/v3/orders/"
+    def __init__(self, token, account=None):
+        self.url = "https://marketplace-api.wildberries.ru/api/v3/orders"
+        self.token = token
+        self.account = account
+        self.headers = {
+            "Authorization": self.token,
+            'Content-Type': 'application/json'
+        }
 
-    def get_list_new_assembly_tasks(self, ):
-        pass
+    async def get_actually_info_by_assembly_tasks(self, date_from):
+        dt = datetime.datetime.strptime(date_from, '%Y-%m-%d')
+        timestamp = int(dt.timestamp())
+        print(timestamp)
+        next_params = 0
+        params = {
+            "limit": 1000,
+            "next": 0,
+            "dateFrom": timestamp
+        }
+        orders = []
+        while True:
+            for i in range(10):
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(headers=self.headers, url=self.url, params=params) as response:
+                        if response.status == 200:
+                            response_json = await response.json()
+                            next_params = response_json['next']
+                            if next_params != 0:
+                                orders.extend(response_json['orders'])
+                            params['next'] = next_params
+                            break
+
+            if next_params == 0:
+                break
+        return {self.account: orders}
+
+    async def get_status_assembly_task(self, orders: list):
+        unique_orders_data = list(set(orders))
+        url = self.url + "/status"
+        orders_status = []
+        batch_size = 1000  # Размер пакета
+        for i in range(0, len(unique_orders_data), batch_size):
+            batch = unique_orders_data[i:i + batch_size]
+            json_schema = {
+                "orders": batch
+            }
+            for _ in range(10):
+                async with aiohttp.ClientSession() as session:
+                    async with session.post(url=url, headers=self.headers, json=json_schema) as response:
+                        if response.status == 200:
+                            response_json = await response.json()
+                            orders_status.extend(response_json['orders'])
+                            break
+                        print("[ERROR]", response.status, "get_status_assembly_task")
+        return orders_status
 
 
 class SuppliesMarketplaceWB:

@@ -160,7 +160,6 @@ class PCGoogleSheet:
         self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
         self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
 
-
     def check_header(self, header):
         # Если заголовка нет в листе, то выдаст True, для функции которая будет добавлять новый header
         headers = self.sheet.row_values(1)
@@ -170,7 +169,6 @@ class PCGoogleSheet:
         else:
             print(f"Заголовок {header} уже есть в таблице")
             return False
-
 
     def shift_revenue_by_orders_headers(self, day):
 
@@ -254,7 +252,6 @@ class PCGoogleSheet:
         self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
         self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
 
-
     def shift_headers_count_list(self, today):
         all_values = self.sheet.get_all_values()
         all_formulas = self.sheet.get_all_values(value_render_option='FORMULA')
@@ -290,11 +287,6 @@ class PCGoogleSheet:
         # # Обновление таблицы одним запросом
         # self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
         # self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
-
-
-
-
-
 
     def update_revenue_rows(self, data_json):
         data = self.sheet.get_all_records(expected_headers=[])
@@ -435,12 +427,12 @@ class PCGoogleSheet:
 
         print(f'Values in range {START_COLUMN}{START_ROW}:{END_COLUMN}{last_row} have been cleared.')
 
-    async def add_data_to_count_list(self, dict_data):
+    async def add_data_to_count_list(self, dict_data, index_row='Артикул'):
         # сначала мы добавляем новые nmId которых нет в листе "Количество заказов"
         nm_ids_list = list(dict_data.keys())
 
         existing_data = self.sheet.get_all_records()
-        existing_articles = {row['Артикул'] for row in existing_data}
+        existing_articles = {row[index_row] for row in existing_data}
 
         # Собираем все отсутствующие артикулы
         missing_articles = [article for article in nm_ids_list if article not in existing_articles]
@@ -463,7 +455,7 @@ class PCGoogleSheet:
 
         # Обновите данные в основном DataFrame на основе "Артикул"
         for index, row in json_df.iterrows():
-            matching_rows = df[df["Артикул"] == index].index
+            matching_rows = df[df[index_row] == index].index
             for idx in matching_rows:
                 for column in row.index:
                     if column in df.columns and (pd.isna(df.at[idx, column]) or df.at[idx, column] == ""):
@@ -473,7 +465,7 @@ class PCGoogleSheet:
         updates = []
         headers = df.columns.tolist()
         for index, row in json_df.iterrows():
-            matching_rows = df[df["Артикул"] == index].index
+            matching_rows = df[df[index_row] == index].index
             for idx in matching_rows:
                 row_number = idx + 2  # +2 потому что индексация в Google Таблицах начинается с 1, а первая строка - заголовки
                 for column in row.index:
@@ -484,6 +476,18 @@ class PCGoogleSheet:
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
 
         self.sheet.batch_update(updates)
+
+    async def add_current_time(self, current_time):
+        # Find the column index of "дата"
+        header_row = self.sheet.row_values(1)
+        date_col = header_row.index('Дата') + 1  # Columns are 1-indexed in gspread
+
+        # Find the first empty row in the "дата" column
+        last_row = 2
+
+        # Insert the current time
+        self.sheet.update_cell(last_row, date_col, current_time)
+
 
 
 def update_columns_in_purchase_calculation():

@@ -2,13 +2,15 @@ import datetime
 from pprint import pprint
 import asyncio
 
+from DATABASE.postgresql.repositories.assembly_task import AssemblyTaskTable
+from DATABASE.postgresql.repositories.status_assembly_task import StatusAssemblyTaskTable
 from settings import get_wb_tokens, Setting
-from utils import net_profit_calculation, merge_dicts, calculate_sum_for_logistic
+from utils import net_profit_calculation, merge_dicts, calculate_sum_for_logistic, convert_to_moscow_date
 
 from googlesheet import PCGoogleSheet, update_columns_in_purchase_calculation
 
 from APIWildberries.content import ListOfCardsContent
-from APIWildberries.marketplace import LeftoversMarketplace, WarehouseMarketplaceWB
+from APIWildberries.marketplace import LeftoversMarketplace, WarehouseMarketplaceWB, AssemblyTasksMarketplaceWB
 from APIWildberries.prices_and_discounts import ListOfGoodsPricesAndDiscounts
 from APIWildberries.tariffs import CommissionTariffs
 from APIWildberries.statistics import StatisticWB
@@ -557,14 +559,101 @@ async def actualize_data_in_db():
             for article, data in result_db.items():
                 format_date = data['date'].strftime("%d.%m")
                 if int(article) not in add_from_table_data:
-                    add_from_table_data[int(article)]= {}
+                    add_from_table_data[int(article)] = {}
                 add_from_table_data[int(article)][format_date] = data['sales_count']
 
     # pprint(add_from_table_data)
     await gs_connect.add_data_to_count_list(dict_data=add_from_table_data)
 
 
+class AssemblyTaskService:
 
-# asyncio.run(actualize_data_in_db())
+    async def actualize_assembly_tasks_from_db(self):
+        """Актуализация сборочных заданий с WB API в бд assembly_task """
+        tokens = await get_wb_tokens()
+        date_from = str(datetime.datetime.today().date() - datetime.timedelta(days=1))
+        tasks = []
+        #  получаем данные по сбор задания с вб апи
+        for account, token in tokens.items():
+            assembly_task_wb = AssemblyTasksMarketplaceWB(account=account, token=token)
+            task = asyncio.create_task(assembly_task_wb.get_actually_info_by_assembly_tasks(date_from=date_from))  # получение сборочных заданий c wb
+            tasks.append(task)
 
-# asyncio.run(add_buyouts_count())
+        together_result = await asyncio.gather(*tasks)
+        print("получили данные")
+        ass_task_data = []
+        for assembly_tasks_response in together_result:
+            for account, as_tasks in assembly_tasks_response.items():
+                for as_task in as_tasks:
+                    ass_task_data.append(
+                        (as_task['id'],
+                         as_task['nmId'],
+                         as_task['article'],
+                         convert_to_moscow_date(as_task['createdAt']),
+                         as_task['supplyId'],
+                         as_task['orderUid'],
+                         as_task['rid'])
+                    )
+
+        async with Database() as connection:
+            assembly_task_db = AssemblyTaskTable(db=connection)
+            await assembly_task_db.add_data(ass_task_data)
+
+    async def actualize_status_assembly_tasks_db(self):
+        """Актуализация статусов по сборочным заданиям в БД"""
+        async with Database() as connection:
+            assembly_task_db = AssemblyTaskTable(db=connection)
+            assembly_tasks_db_result = await assembly_task_db.get_data()
+
+        assembly_tasks_by_account = {}
+        for atc in assembly_tasks_db_result:
+            account = atc['account']
+            task_id = atc['task_id']
+            if account not in assembly_tasks_by_account:
+                assembly_tasks_by_account[account] = []
+            assembly_tasks_by_account[account].append(task_id)
+        tasks_status = []
+        for account, task_ids in assembly_tasks_by_account.items():
+            tokens = await get_wb_tokens()
+            assembly_task_wb = AssemblyTasksMarketplaceWB(account=account, token=tokens[account.capitalize()])
+            task_status = asyncio.create_task(assembly_task_wb.get_status_assembly_task(task_ids))
+            tasks_status.append(task_status)
+        #
+        gather_tasks_status_result = await asyncio.gather(*tasks_status)
+        records_for_update = []
+        update_datetime = datetime.datetime.today()
+        for results in gather_tasks_status_result:
+            for res in results:
+                records_for_update.append(
+                    (res['id'], res['supplierStatus'], res['wbStatus'], update_datetime)
+                )
+
+        async with Database() as connection:
+            status_assembly_task = StatusAssemblyTaskTable(db=connection)
+            await status_assembly_task.update_data(data=records_for_update)
+
+    async def add_assembly_tasks_by_wild_from_table(self):
+        print("[INFO] Актуализация сборочных заданий с WB API в бд assembly_task")
+        await self.actualize_assembly_tasks_from_db()
+        print("[INFO] Актуализация статусов по сборочным заданиям в БД")
+        print("[INFO] Сбор данных по всем сборочным заданиям и их отменам")
+        await self.actualize_status_assembly_tasks_db()
+        async with Database() as connection:
+            status_assembly_task = StatusAssemblyTaskTable(db=connection)
+            wild_count_cancel_data = await status_assembly_task.get_count_status_data_by_wild()
+
+            data_to_update_from_table = {}
+            for db_data in wild_count_cancel_data:
+                local_vendor_code = db_data['local_vendor_code']
+                cancel = db_data['canceled_count']
+                all_task_count = db_data['total_rows']
+
+                data_to_update_from_table[local_vendor_code] = {"Заказы": all_task_count, "Отмены": cancel}
+
+            gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
+                                       spreadsheet=Setting().PC_NEW_SPREADSHEET)
+            print("[INFO] Актуализация данных в таблице Сводка(auto)")
+            await gs_connect.add_data_to_count_list(dict_data=data_to_update_from_table, index_row='wild')
+            print("Данные в таблице Сводка(auto) обновлены")
+            current_time = str(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+            await gs_connect.add_current_time(current_time=current_time)
