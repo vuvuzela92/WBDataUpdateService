@@ -533,7 +533,7 @@ class PCGoogleSheet:
         # Обновление листа, начиная со второй строки (пропустите заголовки)
         self.sheet.update('A2', updated_data)
 
-    async def test_update_2(self, data_to_update):
+    async def update_data_by_wild_and_account(self, data_to_update):
         """Метод добавления данных по уникальным значениям 'ЛК' и 'wild'."""
         # Читаем существующие данные в DataFrame
         all_values = self.sheet.get_all_values()
@@ -565,7 +565,6 @@ class PCGoogleSheet:
 
         # Преобразование DataFrame в список списков для записи
         data_to_write = df_existing.values.tolist()
-        print(data_to_write)
         # Обновление данных в листе, начиная со второй строки
         self.sheet.update('A2', data_to_write)
 
