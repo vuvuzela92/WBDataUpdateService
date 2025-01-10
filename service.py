@@ -5,7 +5,7 @@ import asyncio
 from DATABASE.postgresql.repositories.assembly_task import AssemblyTaskTable
 from DATABASE.postgresql.repositories.status_assembly_task import StatusAssemblyTaskTable
 from settings import get_wb_tokens, Setting
-from utils import net_profit_calculation, merge_dicts, calculate_sum_for_logistic, convert_to_moscow_date
+from utils import net_profit_calculation, merge_dicts, calculate_sum_for_logistic, convert_to_moscow_date, elapsed_number_of_hours, what_stage
 
 from googlesheet import PCGoogleSheet, update_columns_in_purchase_calculation
 
@@ -657,3 +657,59 @@ class AssemblyTaskService:
             print("Данные в таблице Сводка(auto) обновлены")
             current_time = str(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
             await gs_connect.add_current_time(current_time=current_time)
+
+    async def last_current_assembly_tasks(self):
+        data_to_update = []
+        async with Database() as connection:
+            status_assembly_task = StatusAssemblyTaskTable(db=connection)
+            results = await status_assembly_task.get_last_assembly_tasks()
+
+            for res in results:
+                account = res['account']
+                task_id = res['task_id']
+                wild = res['local_vendor_code']
+                wb_status = res['wb_status']
+                supplier_status = res['supplier_status']
+                wb_created_at = str(res['wb_created_at'])
+
+                data_to_update.append(
+                    {'id': task_id,
+                     'wild': wild,
+                     'Дата': wb_created_at,
+                     'Статус WB': wb_status,
+                     'Статус продавца': supplier_status,
+                     'Стадия': what_stage(wb_status, supplier_status),
+                     'ЛК': account,
+                     'Прошло часов': elapsed_number_of_hours(wb_created_at)},
+
+                )
+        print("Отформатировали данные для обновления в таблице")
+        gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ASSEMBLY_TASK_SHEET,
+                                   spreadsheet=Setting().HANGING_SPREADSHEET)
+        await gs_connect.test_update(data_to_update=data_to_update)
+
+    async def sum_assembly_task_status(self):
+        data_to_update = []
+        async with Database() as connection:
+            status_assembly_task = StatusAssemblyTaskTable(db=connection)
+            db_status_result = await status_assembly_task.get_group_state_data_by_wild()
+            # for res in db_status_result:
+            #     data_to_update.append(
+            #         {
+            #             "ЛК":...,
+            #             "wild":...,
+            #             "новые":...,
+            #             ""...
+            #         }
+            #     )
+        # gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="test as task",
+        #                            spreadsheet=Setting().HANGING_SPREADSHEET)
+        # await gs_connect.test_update_2(data_to_update=None)
+
+
+async def test3():
+    test = AssemblyTaskService()
+    await test.sum_assembly_task_status()
+
+#
+# asyncio.run(test3())

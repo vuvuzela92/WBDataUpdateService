@@ -1,4 +1,5 @@
 import asyncpg
+from datetime import datetime, timedelta
 
 
 class StatusAssemblyTaskTable:
@@ -95,3 +96,53 @@ class StatusAssemblyTaskTable:
             except asyncpg.exceptions.PostgresError as e:
                 print(f'Ошибка при вставке данных: {e}')
                 raise  # Re-raise the exception to handle the rollback
+
+    async def get_last_assembly_tasks(self, last_days=11):
+        cutoff_date = datetime.now() - timedelta(days=last_days)
+
+        query = """
+        SELECT account, local_vendor_code, task_id, wb_status, supplier_status, wb_created_at FROM assembly_task 
+        JOIN article ON article.nm_id=assembly_task.article_id 
+        JOIN status_assembly_task ON status_assembly_task.assembly_task_id= assembly_task.task_id
+        WHERE assembly_task.wb_created_at >= $1;
+        """
+        return await self.db.fetch(query, cutoff_date)
+
+    async def get_group_state_data_by_wild(self):
+        """Получение сгруппированных данных по wild'у и аккаунту по сборочным заданиям"""
+        query = """
+               SELECT
+                account,
+                local_vendor_code,
+                SUM(CASE
+                        WHEN wb_status = 'waiting' AND supplier_status = 'new' THEN 1
+                        ELSE 0
+                    END) AS new_assembly_t,
+                SUM(CASE
+                        WHEN wb_status = 'waiting' AND supplier_status = 'confirm' THEN 1
+                        ELSE 0
+                    END) AS on_assembly,
+                SUM(CASE
+                        WHEN wb_status = 'waiting' AND supplier_status = 'complete' THEN 1
+                        ELSE 0
+                END) AS in_delivery,
+                    SUM(CASE
+                    WHEN wb_status = 'sorted' THEN 1
+                    ELSE 0
+                END) AS sorted_count,
+                    SUM(CASE
+                    WHEN wb_status = 'cancel' OR wb_status = 'canceled_by_client' OR wb_status = 'declined_by_client' OR wb_status = 'defect' THEN 1
+                    ELSE 0
+                END) AS canceled_count
+            FROM	
+                article a
+            JOIN 
+                assembly_task ast on a.nm_id = ast.article_id 
+            JOIN
+                status_assembly_task sast ON ast.task_id = sast.assembly_task_id
+            GROUP BY
+                account,
+                local_vendor_code;
+              """
+        result = await self.db.fetch(query)
+        return result

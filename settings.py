@@ -25,6 +25,8 @@ class Setting:
     BUYOUTS_COUNT_SHEET: str = os.getenv("BUYOUTS_COUNT_SHEET")
     PC_NEW_SPREADSHEET: str = os.getenv("PC_NEW_SPREADSHEET")
     PC_NEW_SHEET: str = os.getenv("PC_NEW_SHEET")
+    HANGING_SPREADSHEET: str = os.getenv("HANGING_SPREADSHEET")
+    ASSEMBLY_TASK_SHEET: str = os.getenv("ASSEMBLY_TASK_SHEET")
 
 
 class DBConfig:

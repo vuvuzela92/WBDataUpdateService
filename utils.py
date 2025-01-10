@@ -9,6 +9,7 @@ import math
 import datetime
 import pytz
 
+
 def convert_to_moscow_date(dt_str):
     # Parse the datetime string as UTC
     dt_utc = datetime.datetime.fromisoformat(dt_str).replace(tzinfo=pytz.UTC)
@@ -18,8 +19,8 @@ def convert_to_moscow_date(dt_str):
     # Set time to zero
     # dt_moscow = dt_moscow.replace(hour=0, minute=0, second=0, microsecond=0)
     # Remove timezone info if necessary
-    # dt_moscow = dt_moscow.replace(tzinfo=None)
-    return dt_moscow.date()
+    dt_moscow = dt_moscow.replace(tzinfo=None)
+    return dt_moscow
 
 
 async def merge_dicts(d1, d2):
@@ -320,3 +321,35 @@ async def net_profit_calculation(sheet_data, db_data):
                 "result_net_profit": result_np
             })
     return result_data
+
+
+def elapsed_number_of_hours(date):
+    # Преобразуем строку в объект datetime
+    db_time = datetime.datetime.strptime(date, "%Y-%m-%d %H:%M:%S.%f")
+    # Получаем текущее время
+    current_time = datetime.datetime.now()
+    # Вычисляем разницу во времени
+    time_difference = current_time - db_time
+    # Преобразуем разницу в часы
+    hours_passed = time_difference.total_seconds() / 3600
+    result = f'{hours_passed:.2f}'
+    return result
+
+
+def what_stage(wb_status, supplier_status):
+    # получение "Стадия":
+    # "new" * "waiting" = "Новый";
+    # "confirm" + "waiting" = "В сборке"
+    # "complete" * "waiting" =  "В доставке"
+    # "sorted" = "Отсортирован"
+    # "cancel" or "canceled_by_client" or "declined_by_client" or "defect" = "Отменён";
+    if wb_status == "waiting" and supplier_status == "new":
+        return "Новый"
+    if wb_status == "waiting" and supplier_status == "confirm":
+        return "В сборке"
+    if wb_status == "waiting" and supplier_status == "complete":
+        return "В доставке"
+    if wb_status == "sorted":
+        return "Отсортирован"
+    if wb_status in ("cancel", "canceled_by_client", "declined_by_client", "defect"):
+        return "Отменён"
