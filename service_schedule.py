@@ -93,7 +93,7 @@ async def actualize_assembly_tasks_by_wild_from_table():
     await assembly__task.add_assembly_tasks_by_wild_from_table()
 
 
-@scheduler.scheduled_job(CronTrigger(hour="*", minute=10, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=14, timezone=pytz.timezone('Europe/Moscow')))
 async def actualize_group_data_by_assembly_task():
     current_datetime = datetime.datetime.today()
     print(f"[INFO] {current_datetime} Актуализация групповых итоговых данных по сборочным заданиям ")
