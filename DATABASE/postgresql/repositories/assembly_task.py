@@ -38,21 +38,19 @@ class AssemblyTaskTable:
                 # Step 1: Create a temporary table with the same structure as assembly_task
                 create_temp_table_query = '''
                 CREATE TEMPORARY TABLE temp_assembly_task AS
-                SELECT task_id, article_id, vendor_code, date, supply_id, order_uid, rid
+                SELECT task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid
                 FROM assembly_task
                 WHERE FALSE;
                 '''
                 await self.db.execute(create_temp_table_query)
 
                 # Step 2: Insert data into the temporary table
-                # columns = ['task_id', 'article_id', 'vendor_code', 'date', 'supply_id', 'order_uid', 'rid']
-                # records = [[record[col] for col in columns] for record in data]
                 await self.db.copy_records_to_table('temp_assembly_task', records=data)
 
                 # Step 3: Insert into assembly_task from temp_assembly_task where article_id exists in article
                 insert_query = '''
-                INSERT INTO assembly_task (task_id, article_id, vendor_code, date, supply_id, order_uid, rid)
-                SELECT task_id, article_id, vendor_code, date, supply_id, order_uid, rid
+                INSERT INTO assembly_task (task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid)
+                SELECT task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid
                 FROM temp_assembly_task
                 WHERE EXISTS (
                     SELECT 1

@@ -590,6 +590,7 @@ class AssemblyTaskService:
                          as_task['nmId'],
                          as_task['article'],
                          convert_to_moscow_date(as_task['createdAt']),
+                         convert_to_moscow_date(as_task['createdAt']),
                          as_task['supplyId'],
                          as_task['orderUid'],
                          as_task['rid'])
@@ -689,27 +690,53 @@ class AssemblyTaskService:
         await gs_connect.test_update(data_to_update=data_to_update)
 
     async def sum_assembly_task_status(self):
-        data_to_update = []
+        state_data_to_update = []
+        hours_data_to_update = []
         async with Database() as connection:
             status_assembly_task = StatusAssemblyTaskTable(db=connection)
-            db_status_result = await status_assembly_task.get_group_state_data_by_wild()
-            # for res in db_status_result:
-            #     data_to_update.append(
-            #         {
-            #             "ЛК":...,
-            #             "wild":...,
-            #             "новые":...,
-            #             ""...
-            #         }
-            #     )
-        # gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="test as task",
-        #                            spreadsheet=Setting().HANGING_SPREADSHEET)
-        # await gs_connect.test_update_2(data_to_update=None)
+            db_state_result = await status_assembly_task.get_group_state_data_by_wild()
+            db_hours_result = await status_assembly_task.get_group_hours_data_by_wild()
+            for res in db_state_result:
+                state_data_to_update.append(
+                    {
+                        "ЛК": res['account'],
+                        "wild": res['local_vendor_code'],
+                        "Новые": res['new_assembly_t'],
+                        "На сборке": res['on_assembly'],
+                        "В доставке": res['in_delivery'],
+                        "Отменен": res['canceled_count'],
+                        "Отсортирован": res['sorted_count']
+                    }
+                )
+
+            for res in db_hours_result:
+                print(res)
+                hours_data_to_update.append(
+                    {
+                        "ЛК": res['account'],
+                        "wild": res['local_vendor_code'],
+                        "24 - 48": res['24-48'],
+                        "48 - 72": res['48-72'],
+                        "72 - 96": res['72-96'],
+                        "96 - 120": res['96-120'],
+                        "120 - 144": res['120-144'],
+                        "144 - 168": res['144-168'],
+                        "168 - 192": res['168-192'],
+                        "192 - 216": res['192-216'],
+                        "216 - 240": res['216-240']
+                    }
+                )
+
+        gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания. СОСТОЯНИЕ (auto)",
+        # gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания.ЧАСЫ(auto)",
+                                           spreadsheet=Setting().HANGING_SPREADSHEET)
+        await gs_connect.test_update_2(data_to_update=state_data_to_update)
 
 
 async def test3():
     test = AssemblyTaskService()
     await test.sum_assembly_task_status()
+    # await test.actualize_assembly_tasks_from_db()
 
 #
 # asyncio.run(test3())

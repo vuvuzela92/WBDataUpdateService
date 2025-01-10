@@ -146,3 +146,50 @@ class StatusAssemblyTaskTable:
               """
         result = await self.db.fetch(query)
         return result
+
+    async def get_group_hours_data_by_wild(self):
+        query = """
+        SELECT
+          a.account,
+          a.local_vendor_code,
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 24
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 48
+                     THEN 1 ELSE NULL END) AS "24-48",
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 48
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 72
+                     THEN 1 ELSE NULL END) AS "48-72",
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 72
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 96
+                     THEN 1 ELSE NULL END) AS "72-96",
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 96
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 120
+                     THEN 1 ELSE NULL END) AS "96-120",
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 120
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 144
+                    THEN 1 ELSE NULL END) AS "120-144",
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 144
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 168
+                     THEN 1 ELSE NULL END) AS "144-168",
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 168
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 192
+                     THEN 1 ELSE NULL END) AS "168-192",
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 192
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 216
+                     THEN 1 ELSE NULL END) AS "192-216",
+          COUNT(CASE WHEN CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) >= 216
+                     AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) < 240
+                     THEN 1 ELSE NULL END) AS "216-240" 
+        FROM
+          assembly_task at
+          JOIN article a ON a.nm_id = at.article_id
+          JOIN status_assembly_task sat ON at.task_id = sat.assembly_task_id
+        WHERE
+          sat.wb_status = 'waiting'
+          AND sat.supplier_status IN ('new', 'confirm', 'complete')
+          AND CEILING(EXTRACT(EPOCH FROM (NOW() - at.wb_created_at)) / 3600) <= 240
+        GROUP BY
+          a.account,
+          a.local_vendor_code;
+        """
+        result = await self.db.fetch(query)
+        return result

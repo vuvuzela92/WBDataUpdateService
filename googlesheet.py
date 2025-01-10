@@ -534,46 +534,6 @@ class PCGoogleSheet:
         self.sheet.update('A2', updated_data)
 
     async def test_update_2(self, data_to_update):
-        data_to_update = [
-            {'ЛК': 'Тоноян', 'wild': 'wild123', 'Новый': 1, 'На сборке': 2, 'В доставке': 0, 'Отменен': 0, 'Отсортирован': 0, 'дата создания': '12-12-2012',
-             'Прошло часов': 123},
-            {"ЛК": "Пилосян", "wild": "wild123", "Новый": 1, "На сборке": 2, "В доставке": 0, "Отменен": 0, "Отсортирован": 1, "дата создания": "12.12.12",
-             "Прошло часов": 123},
-            {"ЛК": "Тоноян", "wild": "wild1234", "Новый": 1, "На сборке": 2, "В доставке": 0, "Отменен": 0, "Отсортирован": 1, "дата создания": "12.12.12",
-             "Прошло часов": 123},
-            # Другие записи
-        ]
-        # existing_data = self.sheet.get('A2:I')
-        # if existing_data:
-        #     headers = self.sheet.row_values(1)
-        #     print(headers)
-        #     df_existing = pd.DataFrame(existing_data, columns=headers)
-        #     df_existing = df_existing.set_index(['ЛК', 'wild'])
-        # else:
-        #     # Если данных нет, создаем пустой DataFrame с необходимыми столбцами
-        #     headers = ['ЛК', 'wild', 'Новый', 'На сборке', 'В доставке', 'Отменен', 'Отсортирован', 'дата создания', 'Прошло часов']
-        #     df_existing = pd.DataFrame(columns=headers).set_index(['ЛК', 'wild'])
-        #
-        # # Подготовка новых данных
-        # # data должен быть списком словарей с ключами, соответствующими заголовкам
-
-        # df_new = pd.DataFrame(data)
-        # df_new = df_new.set_index(['ЛК', 'wild'])
-        #
-        # # Объединение данных
-        # df_existing.update(df_new)
-        # df_existing = pd.concat([df_existing, df_new[~df_new.index.isin(df_existing.index)]])
-        #
-        # # Сброс индекса и сохранение порядка столбцов
-        # df_existing = df_existing.reset_index()[headers]
-        #
-        # # Преобразование DataFrame в список списков для записи
-        # data_to_write = df_existing.values.tolist()
-        #
-        # pprint(data_to_write)
-        # # Обновление данных в листе
-        # self.sheet.update('A2:I', data_to_write)
-
         """Метод добавления данных по уникальным значениям 'ЛК' и 'wild'."""
         # Читаем существующие данные в DataFrame
         all_values = self.sheet.get_all_values()

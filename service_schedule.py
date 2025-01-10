@@ -84,8 +84,7 @@ async def actually_cost_price_in_db():
     service = Service()
     await service.get_and_add_sopost_data()
     end_time = datetime.datetime.today() - current_datetime
-    print(
-        f"[INFO] Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено. Время выполнения:{end_time}")
+    print(f"[INFO] Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено. Время выполнения:{end_time}")
 
 
 @scheduler.scheduled_job(CronTrigger(hour="*", timezone=pytz.timezone('Europe/Moscow')))
