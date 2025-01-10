@@ -708,9 +708,7 @@ class AssemblyTaskService:
                         "Отсортирован": res['sorted_count']
                     }
                 )
-
             for res in db_hours_result:
-                print(res)
                 hours_data_to_update.append(
                     {
                         "ЛК": res['account'],
@@ -726,12 +724,12 @@ class AssemblyTaskService:
                         "216 - 240": res['216-240']
                     }
                 )
-
-        gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания. СОСТОЯНИЕ (auto)",
-        # gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания.ЧАСЫ(auto)",
-                                           spreadsheet=Setting().HANGING_SPREADSHEET)
-        await gs_connect.test_update_2(data_to_update=state_data_to_update)
-
+        gs_connect_state = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания. СОСТОЯНИЕ (auto)",
+                                         spreadsheet=Setting().HANGING_SPREADSHEET)
+        gs_connect_hours = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания.ЧАСЫ(auto)",
+                                         spreadsheet=Setting().HANGING_SPREADSHEET)
+        await gs_connect_state.test_update_2(data_to_update=state_data_to_update)
+        await gs_connect_hours.test_update_2(data_to_update=hours_data_to_update)
 
 async def test3():
     test = AssemblyTaskService()
