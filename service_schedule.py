@@ -72,6 +72,8 @@ async def add_data_from_table_by_buyouts():
 @scheduler.scheduled_job(CronTrigger(hour=8, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')))
 async def add_data_from_table_by_orders_and_net_profit():
     orders = Service()
+    print("Актуализируем данные по артикулам из листа MAIN в лист Расчет от заказов")
+    update_columns_in_purchase_calculation(worksheet_name=Setting().ORDERS_SHEET)
     await orders.update_orders_revenue_data_all_account()
     orders_revenues = OrdersRevenuesService()
     await orders_revenues.update_purchase_calculation_data()

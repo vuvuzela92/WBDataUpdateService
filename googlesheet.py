@@ -579,9 +579,9 @@ class PCGoogleSheet:
         for header in headers:
             if header.startswith("wild"):
                 columns.append(header)
-                result_data[header]={}
+                result_data[header] = {}
                 for values_list in all_values[1:]:
-                    if values_list[index]!= '':
+                    if values_list[index] != '':
                         result_data[header][values_list[index]]=values_list[index+1]
             index += 1
         pprint(result_data)

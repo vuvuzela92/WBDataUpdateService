@@ -305,8 +305,6 @@ class OrdersRevenuesService:
         if gs_pc_service.check_last_day_header_from_table(yesterday):
             gs_pc_service.shift_revenue_by_orders_headers(day=yesterday)
             print(f"Добавлен новый заголовок: {yesterday}")
-        print("Актуализируем данные по артикулам из листа MAIN в лист Расчет от заказов")
-        update_columns_in_purchase_calculation(worksheet_name=Setting().ORDERS_SHEET)
         print(" актуализируем данные по продажам из бд в лист Расчет от заказов")
         async with Database() as connection:
             purchase_calculation_table = AccurateNetProfitPCTable(db=connection)
@@ -737,16 +735,13 @@ class AssemblyTaskService:
         print("popal")
         result = await gs_service.get_metawild_data()
 
-async def add_data_from_table_by_orders_and_net_profit():
-    orders = Service()
-    await orders.update_orders_revenue_data_all_account()
-    orders_revenues = OrdersRevenuesService()
-    await orders_revenues.update_purchase_calculation_data()
+
+
+
+
 
 async def test3():
     test = AssemblyTaskService()
-    await add_data_from_table_by_orders_and_net_profit()
-    # await test.actualize_assembly_tasks_from_db()
+    # await test.check_metawild()
 
-#
 # asyncio.run(test3())
