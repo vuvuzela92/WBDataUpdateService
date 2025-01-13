@@ -306,7 +306,7 @@ class OrdersRevenuesService:
             gs_pc_service.shift_revenue_by_orders_headers(day=yesterday)
             print(f"Добавлен новый заголовок: {yesterday}")
         print("Актуализируем данные по артикулам из листа MAIN в лист Расчет от заказов")
-        update_columns_in_purchase_calculation()
+        update_columns_in_purchase_calculation(worksheet_name=Setting().ORDERS_SHEET)
         print(" актуализируем данные по продажам из бд в лист Расчет от заказов")
         async with Database() as connection:
             purchase_calculation_table = AccurateNetProfitPCTable(db=connection)
@@ -731,9 +731,21 @@ class AssemblyTaskService:
         await gs_connect_state.update_data_by_wild_and_account(data_to_update=state_data_to_update)
         await gs_connect_hours.update_data_by_wild_and_account(data_to_update=hours_data_to_update)
 
+    async def check_metawild(self):
+        gs_service = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Расчет по наборам",
+                                   spreadsheet=Setting().HANGING_SPREADSHEET)
+        print("popal")
+        result = await gs_service.get_metawild_data()
+
+async def add_data_from_table_by_orders_and_net_profit():
+    orders = Service()
+    await orders.update_orders_revenue_data_all_account()
+    orders_revenues = OrdersRevenuesService()
+    await orders_revenues.update_purchase_calculation_data()
+
 async def test3():
     test = AssemblyTaskService()
-    await test.sum_assembly_task_status()
+    await add_data_from_table_by_orders_and_net_profit()
     # await test.actualize_assembly_tasks_from_db()
 
 #

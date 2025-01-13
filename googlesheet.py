@@ -320,7 +320,7 @@ class PCGoogleSheet:
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
         self.sheet.batch_update(updates)
-        print("Актуализированы данные по дням в листе ПРОДАЖИ")
+        print("Актуализированы данные по дням в листе")
 
     async def get_cost_price_by_articles(self):
         data = self.sheet.get_all_records()
@@ -568,7 +568,32 @@ class PCGoogleSheet:
         # Обновление данных в листе, начиная со второй строки
         self.sheet.update('A2', data_to_write)
 
-def update_columns_in_purchase_calculation():
+    async def get_metawild_data(self):
+        all_values = self.sheet.get_all_values()
+        headers = all_values[0]
+        # records = all_values[1:]
+        columns = []
+        result_data = {}
+        print(all_values)
+        index = 0
+        for header in headers:
+            if header.startswith("wild"):
+                columns.append(header)
+                result_data[header]={}
+                for values_list in all_values[1:]:
+                    if values_list[index]!= '':
+                        result_data[header][values_list[index]]=values_list[index+1]
+            index += 1
+        pprint(result_data)
+        # df_data = pd.DataFrame(all_values, columns=columns)
+        # print(df_data)
+        # print(df_data.columns['wild154'])
+        # print(df_data['wild154'])
+        # # Создание DataFrame с указанными заголовками
+        # df_existing = pd.DataFrame(records, columns=headers)
+
+
+def update_columns_in_purchase_calculation(worksheet_name = "Продажи"):
     # Дает права на взаимодействие с гугл-таблицами
     gc = gspread.service_account(filename='creds.json')
 
@@ -581,7 +606,7 @@ def update_columns_in_purchase_calculation():
     # Лист откуда берем данные
     sheet_from = table_from.worksheet('MAIN (tested)').get_all_values()
     # Лист куда вставляем данные
-    sheet_to = table_to.worksheet('Продажи')
+    sheet_to = table_to.worksheet(worksheet_name)
     sheet_from_df = pd.DataFrame(sheet_from[1:], columns=sheet_from[0])
     sheet_from_before = sheet_from_df.iloc[:, :3]
     # Данные для вставки в гугл таблицу
