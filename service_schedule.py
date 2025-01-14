@@ -108,12 +108,6 @@ async def actualize_group_data_by_assembly_task():
         print("Ошибка актуализации данных по сборочным заданиям")
 
 
-@scheduler.scheduled_job(CronTrigger(hour="*", timezone=pytz.timezone('Europe/Moscow')))
-async def test():
-    current_datetime = datetime.datetime.today()
-    print(current_datetime, "тестирование параметров декоратора")
-
-
 # Запуск асинхронного планировщика
 async def run_scheduler():
     scheduler.start()

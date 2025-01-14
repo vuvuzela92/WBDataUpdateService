@@ -566,25 +566,27 @@ class PCGoogleSheet:
         # Преобразование DataFrame в список списков для записи
         data_to_write = df_existing.values.tolist()
         # Обновление данных в листе, начиная со второй строки
-        self.sheet.update('A2', data_to_write)
+        self.sheet.update('A2', data_to_write, value_input_option="USER_ENTERED")
 
     async def get_metawild_data(self):
         all_values = self.sheet.get_all_values()
         headers = all_values[0]
         # records = all_values[1:]
-        columns = []
+        betawild_list = []
         result_data = {}
-        print(all_values)
+        # print(all_values)
         index = 0
         for header in headers:
             if header.startswith("wild"):
-                columns.append(header)
                 result_data[header] = {}
                 for values_list in all_values[1:]:
-                    if values_list[index] != '':
-                        result_data[header][values_list[index]]=values_list[index+1]
+                    if values_list[index] != '' and str(values_list[index + 1]).isdigit() :
+                        result_data[header][values_list[index]] = int(values_list[index + 1])
+                        betawild_list.append(values_list[index])
             index += 1
         pprint(result_data)
+        print(betawild_list)
+        return {"metawilds_data": result_data, "betawild_list": betawild_list}
         # df_data = pd.DataFrame(all_values, columns=columns)
         # print(df_data)
         # print(df_data.columns['wild154'])
@@ -593,7 +595,7 @@ class PCGoogleSheet:
         # df_existing = pd.DataFrame(records, columns=headers)
 
 
-def update_columns_in_purchase_calculation(worksheet_name = "Продажи"):
+def update_columns_in_purchase_calculation(worksheet_name="Продажи"):
     # Дает права на взаимодействие с гугл-таблицами
     gc = gspread.service_account(filename='creds.json')
 

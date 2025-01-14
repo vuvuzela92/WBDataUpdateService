@@ -641,13 +641,22 @@ class AssemblyTaskService:
             status_assembly_task = StatusAssemblyTaskTable(db=connection)
             wild_count_cancel_data = await status_assembly_task.get_count_status_data_by_wild()
 
+            metawilds_data = {'wild1332': {'wild1335': 1, 'wild1337': 1},
+                              'wild1333': {'wild1337': 1},
+                              'wild154': {'wild1247': 2, 'wild1248': 3, 'wild1249': 4},
+                              'wild184': {'wild185': 2},
+                              'wild312': {'wild311': 2},
+                              'wild878': {'wild921': 1},
+                              'wild879': {'wild921': 1}}
+            betawilds_list = ['wild1248', 'wild1247', 'wild1249', 'wild921', 'wild921', 'wild1337', 'wild1335', 'wild1337', 'wild185', 'wild311']
+            # set_data_metawilds =
             data_to_update_from_table = {}
             for db_data in wild_count_cancel_data:
                 local_vendor_code = db_data['local_vendor_code']
                 cancel = db_data['canceled_count']
                 all_task_count = db_data['total_rows']
 
-                data_to_update_from_table[local_vendor_code] = {"Заказы": all_task_count, "Отмены": cancel}
+                # data_to_update_from_table[local_vendor_code] = {"Заказы": all_task_count, "Отмены": cancel}
 
             gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
                                        spreadsheet=Setting().PC_NEW_SPREADSHEET)
@@ -711,15 +720,15 @@ class AssemblyTaskService:
                     {
                         "ЛК": res['account'],
                         "wild": res['local_vendor_code'],
-                        "24 - 48": res['24-48'],
-                        "48 - 72": res['48-72'],
-                        "72 - 96": res['72-96'],
-                        "96 - 120": res['96-120'],
-                        "120 - 144": res['120-144'],
-                        "144 - 168": res['144-168'],
-                        "168 - 192": res['168-192'],
-                        "192 - 216": res['192-216'],
-                        "216 - 240": res['216-240']
+                        "24 - 48": int(res['24-48']),
+                        "48 - 72": int(res['48-72']),
+                        "72 - 96": int(res['72-96']),
+                        "96 - 120": int(res['96-120']),
+                        "120 - 144": int(res['120-144']),
+                        "144 - 168": int(res['144-168']),
+                        "168 - 192": int(res['168-192']),
+                        "192 - 216": int(res['192-216']),
+                        "216 - 240": int(res['216-240'])
                     }
                 )
         gs_connect_state = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания. СОСТОЯНИЕ (auto)",
@@ -736,12 +745,10 @@ class AssemblyTaskService:
         result = await gs_service.get_metawild_data()
 
 
-
-
-
-
 async def test3():
     test = AssemblyTaskService()
-    # await test.check_metawild()
+    await test.sum_assembly_task_status()
 
+
+#
 # asyncio.run(test3())
