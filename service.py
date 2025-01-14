@@ -656,7 +656,7 @@ class AssemblyTaskService:
                 cancel = db_data['canceled_count']
                 all_task_count = db_data['total_rows']
 
-                # data_to_update_from_table[local_vendor_code] = {"Заказы": all_task_count, "Отмены": cancel}
+                data_to_update_from_table[local_vendor_code] = {"Заказы": all_task_count, "Отмены": cancel}
 
             gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
                                        spreadsheet=Setting().PC_NEW_SPREADSHEET)

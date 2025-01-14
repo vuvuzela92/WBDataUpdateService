@@ -89,7 +89,7 @@ async def actually_cost_price_in_db():
     print(f"[INFO] Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено. Время выполнения:{end_time}")
 
 
-@scheduler.scheduled_job(CronTrigger(hour="*", timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=31,timezone=pytz.timezone('Europe/Moscow')))
 async def actualize_assembly_tasks_by_wild_from_table():
     assembly__task = AssemblyTaskService()
     await assembly__task.add_assembly_tasks_by_wild_from_table()
