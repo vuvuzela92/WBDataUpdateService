@@ -677,6 +677,7 @@ class AssemblyTaskService:
             await gs_connect.add_current_time(current_time=current_time)
 
     async def last_current_assembly_tasks(self):
+        # не используется
         data_to_update = []
         async with Database() as connection:
             status_assembly_task = StatusAssemblyTaskTable(db=connection)
