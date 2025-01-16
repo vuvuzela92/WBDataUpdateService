@@ -79,8 +79,6 @@ class Service:
                     if "subject_name" in card and sc[0] == card["subject_name"]:
                         card["commission_wb"] = sc[1]
 
-        print(account)
-        pprint(merge_json_data)
         return merge_json_data
 
     # todo перенести в SERVICE.article
@@ -129,12 +127,9 @@ class Service:
     async def update_orders_revenue_data_all_account(self):
         orders_service = OrdersRevenuesService()
         api_tokens = await get_wb_tokens()
-        gs_main = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().UNIT_SHEET,
-                                spreadsheet=Setting().UNIT_SPREADSHEET)
         calculations_from_orders = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ORDERS_SHEET,
                                                  spreadsheet=Setting().SPREADSHEET)
         # получение чп с листа MAIN и расчет от заказов
-        net_profit_main = gs_main.create_lk_articles_dict(np_columns_name="Чистая прибыль 1ед.")
         net_profit_calc_from_orders = calculations_from_orders.create_lk_articles_dict()
         current_time = datetime.datetime.now().time()  # время для ЧП
 
@@ -369,8 +364,6 @@ async def get_price_and_discount_data():
     result = {}
     for res in together_results:
         result.update(res)
-    pprint(result)
-    print(len(result))
 
 
 async def get_quantity_from_wb_warehouse(articles_data):
@@ -398,7 +391,6 @@ async def get_quantity_from_wb_warehouse(articles_data):
                         accounts_barcodes[account][wh_data["barcode"]].update(
                             {"warehouses": wh_data["warehouses"], "full_qty": wh_data["quantityWarehousesFull"]})
 
-    pprint(accounts_barcodes)
     return accounts_barcodes
 
 
@@ -463,9 +455,6 @@ async def test():
 
     for res in together_results:
         add_in_db_result.update(res)
-
-    pprint(add_in_db_result)
-    print(len(add_in_db_result))
 
 
 async def test2():
@@ -640,28 +629,49 @@ class AssemblyTaskService:
         async with Database() as connection:
             status_assembly_task = StatusAssemblyTaskTable(db=connection)
             wild_count_cancel_data = await status_assembly_task.get_count_status_data_by_wild()
+            check_metawilds_data = await self.check_metawild()
+            metawilds_data, betawilds_list = check_metawilds_data['metawilds_data'], check_metawilds_data['betawild_list']
 
-            metawilds_data = {'wild1332': {'wild1335': 1, 'wild1337': 1},
-                              'wild1333': {'wild1337': 1},
-                              'wild154': {'wild1247': 2, 'wild1248': 3, 'wild1249': 4},
-                              'wild184': {'wild185': 2},
-                              'wild312': {'wild311': 2},
-                              'wild878': {'wild921': 1},
-                              'wild879': {'wild921': 1}}
-            betawilds_list = ['wild1248', 'wild1247', 'wild1249', 'wild921', 'wild921', 'wild1337', 'wild1335', 'wild1337', 'wild185', 'wild311']
-            # set_data_metawilds =
             data_to_update_from_table = {}
+            metawilds_data_to_update_from_table = {}
+            list_metawilds_data_to_update_from_table = []
             for db_data in wild_count_cancel_data:
                 local_vendor_code = db_data['local_vendor_code']
-                cancel = db_data['canceled_count']
+                cancels = db_data['canceled_count']
                 all_task_count = db_data['total_rows']
 
-                data_to_update_from_table[local_vendor_code] = {"Заказы": all_task_count, "Отмены": cancel}
+                if local_vendor_code not in data_to_update_from_table:
+                    data_to_update_from_table[local_vendor_code] = {"Заказы": 0, "Отмены": 0}
+                data_to_update_from_table[local_vendor_code]['Заказы'] += all_task_count
+                data_to_update_from_table[local_vendor_code]['Отмены'] += cancels
+
+                if local_vendor_code in betawilds_list:
+                    for m_wild, b_wild_data in metawilds_data.items():
+                        if local_vendor_code in b_wild_data:
+                            to_multiply = b_wild_data[local_vendor_code]
+                            if m_wild not in metawilds_data_to_update_from_table:
+                                metawilds_data_to_update_from_table[m_wild] = {"Заказы-наборы": 0, "Отмены-наборы": 0}
+                            metawilds_data_to_update_from_table[m_wild]["Заказы-наборы"] += all_task_count * to_multiply
+                            metawilds_data_to_update_from_table[m_wild]['Отмены-наборы'] += cancels * to_multiply
+
+            for metawild, m_data in metawilds_data_to_update_from_table.items():
+                if metawild in data_to_update_from_table:
+                    orders = data_to_update_from_table[metawild]['Заказы']
+                    cancels = data_to_update_from_table[metawild]['Отмены']
+                    metawilds_data_to_update_from_table[metawild]["Заказы-наборы"] += orders
+                    metawilds_data_to_update_from_table[metawild]["Отмены-наборы"] += cancels
+
+            for metawild, m_data in metawilds_data_to_update_from_table.items():
+                list_metawilds_data_to_update_from_table.append(
+                    {"Наборы": metawild, "Заказы-наборы": m_data["Заказы-наборы"], "Отмены-наборы": m_data["Отмены-наборы"]}
+                )
 
             gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
                                        spreadsheet=Setting().PC_NEW_SPREADSHEET)
             print("[INFO] Актуализация данных в таблице Сводка(auto)")
             await gs_connect.add_data_to_count_list(dict_data=data_to_update_from_table, index_row='wild')
+            await gs_connect.test_update(data_to_update=list_metawilds_data_to_update_from_table, header_id="Наборы")
+
             print("Данные в таблице Сводка(auto) обновлены")
             current_time = str(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
             await gs_connect.add_current_time(current_time=current_time)
@@ -689,7 +699,6 @@ class AssemblyTaskService:
                      'Стадия': what_stage(wb_status, supplier_status),
                      'ЛК': account,
                      'Прошло часов': elapsed_number_of_hours(wb_created_at)},
-
                 )
         print("Отформатировали данные для обновления в таблице")
         gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ASSEMBLY_TASK_SHEET,
@@ -741,14 +750,14 @@ class AssemblyTaskService:
     async def check_metawild(self):
         gs_service = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Расчет по наборам",
                                    spreadsheet=Setting().HANGING_SPREADSHEET)
-        print("popal")
         result = await gs_service.get_metawild_data()
+        return result
 
 
 async def test3():
     test = AssemblyTaskService()
-    await test.sum_assembly_task_status()
-
+    # await test.sum_assembly_task_status()
+    await test.add_assembly_tasks_by_wild_from_table()
 
 #
 # asyncio.run(test3())

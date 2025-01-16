@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 from datetime import timedelta, datetime
@@ -428,7 +429,7 @@ class PCGoogleSheet:
         print(f'Values in range {START_COLUMN}{START_ROW}:{END_COLUMN}{last_row} have been cleared.')
 
     async def add_data_to_count_list(self, dict_data, index_row='Артикул'):
-        # сначала мы добавляем новые nmId которых нет в листе "Количество заказов"
+        # сначала мы добавляем новые nmId которых нет в листе
         nm_ids_list = list(dict_data.keys())
 
         existing_data = self.sheet.get_all_records()
@@ -442,7 +443,7 @@ class PCGoogleSheet:
             self.sheet.append_rows([[article] for article in missing_articles])
 
         # на всякий пожарный, что бы гугл не ныл на спам запросов
-        time.sleep(10)
+        await asyncio.sleep(10)
 
         data = self.sheet.get_all_records(expected_headers=[])
         df = pd.DataFrame(data)
@@ -488,8 +489,109 @@ class PCGoogleSheet:
         # Insert the current time
         self.sheet.update_cell(last_row, date_col, current_time)
 
-    async def test_update(self, data_to_update):
-        """Метод добавления данных по id. P.S. пока выглядит лучшим решением обновления данных по уникальному значению"""
+    # async def test_update(self, data_to_update, header_id='id'):
+    #     """Метод добавления данных по id. P.S. пока выглядит лучшим решением обновления данных по уникальному значению"""
+    #     # Читаем существующие данные в DataFrame
+    #     all_values = self.sheet.get_all_values()
+    #
+    #     # Разделение заголовков и записей
+    #     headers = all_values[0]
+    #     records = all_values[1:]
+    #
+    #     # Создание DataFrame с указанными заголовками
+    #     df_existing = pd.DataFrame(records, columns=headers)
+    #
+    #     try:
+    #         df_existing[header_id] = df_existing[header_id].astype(int)
+    #     except ValueError as e:
+    #         print(f"Ошибка при конвертации 'id' в целые числа: {e}")
+    #
+    #     # Установка 'id' в качестве индекса
+    #     df_existing.set_index(header_id, inplace=True)
+    #
+    #     df_data = pd.DataFrame(data_to_update)
+    #     df_data.set_index(header_id, inplace=True)
+    #
+    #     # Обновление существующих записей
+    #     df_existing.update(df_data)
+    #
+    #     # Добавление новых записей
+    #     new_records = df_data[~df_data.index.isin(df_existing.index)]
+    #     if not new_records.empty:
+    #         df_existing = pd.concat([df_existing, new_records])
+    #
+    #     # Преобразование DataFrame обратно в список списков
+    #     updated_data = df_existing.reset_index().values.tolist()
+    #
+    #     # Обновление листа, начиная со второй строки (пропустите заголовки)
+    #     self.sheet.update('A2', updated_data)
+
+    import pandas as pd
+
+    # async def test_update(self, data_to_update, header_id='id'):
+    #     """Метод добавления данных по заданному заголовку, не затрагивая данные слева от него."""
+    #     # Читаем существующие данные в DataFrame
+    #     all_values = self.sheet.get_all_values()
+    #
+    #     # Разделение заголовков и записей
+    #     headers = all_values[0]
+    #     records = all_values[1:]
+    #
+    #     # Найти индекс заданного заголовка
+    #     try:
+    #         header_index = headers.index(header_id)
+    #     except ValueError:
+    #         print(f"Заголовок '{header_id}' не найден в таблице.")
+    #         return
+    #
+    #     # Получить столбец для обновления
+    #     from string import ascii_uppercase
+    #     def get_column_letter(index):
+    #         column = ""
+    #         while index > 0:
+    #             index -= 1
+    #             column = chr(65 + index % 26) + column
+    #             index = index // 26
+    #         return column
+    #
+    #     start_col = get_column_letter(header_index + 1)  # +1 because columns are 1-indexed
+    #
+    #     # Создание DataFrame с существующими данными, начиная с указанного заголовка
+    #     existing_columns = headers[header_index:]
+    #     existing_data = [row[header_index:] for row in records]
+    #     df_existing = pd.DataFrame(existing_data, columns=existing_columns)
+    #
+    #     # Установка указанного заголовка в качестве индекса
+    #     df_existing.set_index(header_id, inplace=True)
+    #
+    #     # Создание DataFrame с новыми данными
+    #     df_data = pd.DataFrame(data_to_update)
+    #     df_data.set_index(header_id, inplace=True)
+    #
+    #     # Обновление существующих записей
+    #     df_existing.update(df_data)
+    #
+    #     # Добавление новых записей
+    #     new_records = df_data[~df_data.index.isin(df_existing.index)]
+    #     if not new_records.empty:
+    #         df_existing = pd.concat([df_existing, new_records])
+    #
+    #     # Сброс индекса и преобразование в список списков
+    #     updated_df = df_existing.reset_index()
+    #     updated_data = updated_df.values.tolist()
+    #
+    #     # Определить диапазон для обновления
+    #     start_row = 2  # Since headers are in row 1
+    #     end_col = get_column_letter(header_index + len(existing_columns))
+    #     range_str = f"{start_col}{start_row}:{end_col}{start_row + len(updated_data) - 1}"
+    #
+    #     # Обновление листа в указанном диапазоне
+    #     self.sheet.update(range_str, updated_data)
+    #
+    #     print(f"Данные обновлены в диапазоне {range_str}")
+
+    async def test_update(self, data_to_update, header_id='id'):
+        """Метод добавления данных по заданному заголовку, не затрагивая данные слева от него."""
         # Читаем существующие данные в DataFrame
         all_values = self.sheet.get_all_values()
 
@@ -497,41 +599,78 @@ class PCGoogleSheet:
         headers = all_values[0]
         records = all_values[1:]
 
-        # Создание DataFrame с указанными заголовками
-        df_existing = pd.DataFrame(records, columns=headers)
-
+        # Найти индекс заданного заголовка
         try:
-            df_existing['id'] = df_existing['id'].astype(int)
-        except ValueError as e:
-            print(f"Ошибка при конвертации 'id' в целые числа: {e}")
+            header_index = headers.index(header_id)
+        except ValueError:
+            print(f"Заголовок '{header_id}' не найден в таблице.")
+            return
 
-        # Установка 'id' в качестве индекса
-        df_existing.set_index('id', inplace=True)
+        # Получить столбец для обновления
+        from string import ascii_uppercase
+        def get_column_letter(index):
+            column = ""
+            while index > 0:
+                index -= 1
+                column = chr(65 + index % 26) + column
+                index = index // 26
+            return column
 
-        # Подготовка данных для обновления
-        # data = [
-        #     {'id': 1, 'wild': 'A', 'Дата': '2023-10-01', 'Статус WB': 'Active', 'Статус продавца': 'Passed', 'Стадия': 'Stage1', 'ЛК': 'Link1', 'Прошло часов': 12},
-        #     {'id': 2, 'wild': 'B', 'Дата': '2023-10-02', 'Статус WB': 'Inactive', 'Статус продавца': 'Failed', 'Стадия': 'Stage2', 'ЛК': 'Link2', 'Прошло часов': 12},
-        #     {'id': 3, 'wild': 'B', 'Дата': '2023-10-02', 'Статус WB': 'Inactive', 'Статус продавца': 'Failed', 'Стадия': 'Stage2', 'ЛК': 'Link2', 'Прошло часов': 12},
-        #     {'id': 4, 'wild': 'B', 'Дата': '2023-10-02', 'Статус WB': 'Inactive', 'Статус продавца': 'Failed', 'Стадия': 'Stage2', 'ЛК': 'Link2', 'Прошло часов': 11},
-        #     # Добавьте更多的数据
-        # ]
+        start_col = get_column_letter(header_index + 1)  # +1 because columns are 1-indexed
+
+        # Создание DataFrame с существующими данными, начиная с указанного заголовка
+        existing_columns = headers[header_index:]
+        existing_data = [row[header_index:] for row in records]
+        df_existing = pd.DataFrame(existing_data, columns=existing_columns)
+
+        # Установка указанного заголовка в качестве индекса
+        df_existing.set_index(header_id, inplace=True)
+
+        # Создание DataFrame с новыми данными
         df_data = pd.DataFrame(data_to_update)
-        df_data.set_index('id', inplace=True)
+        df_data.set_index(header_id, inplace=True)
 
         # Обновление существующих записей
         df_existing.update(df_data)
 
         # Добавление новых записей
         new_records = df_data[~df_data.index.isin(df_existing.index)]
+        print('new_records')
+        print(new_records)
         if not new_records.empty:
             df_existing = pd.concat([df_existing, new_records])
+            df_existing = df_existing.dropna(axis='rows')
+            print('df_existing')
+            print(df_existing)
 
-        # Преобразование DataFrame обратно в список списков
-        updated_data = df_existing.reset_index().values.tolist()
+        # Замена NaN на пустые строки
+        df_existing.fillna('', inplace=True)
 
-        # Обновление листа, начиная со второй строки (пропустите заголовки)
-        self.sheet.update('A2', updated_data)
+        # Удаление строк, где все значения (кроме индекса) пусты
+        df_existing = df_existing[df_existing.iloc[:, :].ne('').any(axis=1)]
+
+        print('df_existing')
+        print(df_existing)
+        # Сброс индекса и преобразование в список списков
+        updated_df = df_existing.reset_index()
+        updated_data = updated_df.values.tolist()
+
+        print('updated_data')
+        print(updated_data)
+
+        # Определить диапазон для обновления
+        start_row = 2  # Since headers are in row 1
+        end_col = get_column_letter(header_index + len(existing_columns))
+        range_str = f"{start_col}{start_row}:{end_col}{start_row + len(updated_data) - 1}"
+
+        # Обновление листа в указанном диапазоне
+        self.sheet.update(range_str, updated_data)
+
+        print(f"Данные обновлены в диапазоне {range_str}")
+
+
+
+
 
     async def update_data_by_wild_and_account(self, data_to_update):
         """Метод добавления данных по уникальным значениям 'ЛК' и 'wild'."""
@@ -580,7 +719,7 @@ class PCGoogleSheet:
             if header.startswith("wild"):
                 result_data[header] = {}
                 for values_list in all_values[1:]:
-                    if values_list[index] != '' and str(values_list[index + 1]).isdigit() :
+                    if values_list[index] != '' and str(values_list[index + 1]).isdigit():
                         result_data[header][values_list[index]] = int(values_list[index + 1])
                         betawild_list.append(values_list[index])
             index += 1
