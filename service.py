@@ -750,7 +750,7 @@ class AssemblyTaskService:
 
     async def check_metawild(self):
         gs_service = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Расчет по наборам",
-                                   spreadsheet=Setting().HANGING_SPREADSHEET)
+                                   spreadsheet=Setting().PC_NEW_SPREADSHEET)
         result = await gs_service.get_metawild_data()
         return result
 
