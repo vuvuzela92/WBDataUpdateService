@@ -668,10 +668,6 @@ class PCGoogleSheet:
 
         print(f"Данные обновлены в диапазоне {range_str}")
 
-
-
-
-
     async def update_data_by_wild_and_account(self, data_to_update):
         """Метод добавления данных по уникальным значениям 'ЛК' и 'wild'."""
         # Читаем существующие данные в DataFrame

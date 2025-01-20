@@ -757,8 +757,9 @@ class AssemblyTaskService:
 
 async def test3():
     test = AssemblyTaskService()
-    # await test.sum_assembly_task_status()
     await test.add_assembly_tasks_by_wild_from_table()
+    # await test.add_assembly_tasks_by_wild_from_table()
+
 
 #
 # asyncio.run(test3())

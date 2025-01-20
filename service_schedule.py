@@ -14,10 +14,11 @@ from settings import Setting
 from utils import net_profit_calculation
 
 # Создаем экземпляр асинхронного планировщика
-scheduler = AsyncIOScheduler()
+# scheduler = AsyncIOScheduler()
+scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances':1} )
 
 
-@scheduler.scheduled_job(CronTrigger(hour=7, minute=20, second=10, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour=7, minute=20, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def add_data_from_table_by_buyouts():
     sales_service = SalesService()
     gs_service = PCGoogleSheet(
@@ -67,7 +68,7 @@ async def add_data_from_table_by_buyouts():
     gs_service.update_revenue_rows(result)
 
 
-@scheduler.scheduled_job(CronTrigger(hour=7, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour=7, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')),coalesce=True)
 async def add_data_from_table_by_orders_and_net_profit():
     orders = Service()
     print("Актуализируем данные по артикулам из листа MAIN в лист Расчет от заказов")
@@ -77,7 +78,7 @@ async def add_data_from_table_by_orders_and_net_profit():
     await orders_revenues.update_purchase_calculation_data()
 
 
-@scheduler.scheduled_job(IntervalTrigger(hours=1))
+@scheduler.scheduled_job(IntervalTrigger(hours=1),coalesce=True)
 async def actually_cost_price_in_db():
     current_datetime = datetime.datetime.today()
     print(f"[INFO {current_datetime}] Актуализация данных по закупочной стоимости в БД")
@@ -87,13 +88,13 @@ async def actually_cost_price_in_db():
     print(f"[INFO] Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено. Время выполнения:{end_time}")
 
 
-@scheduler.scheduled_job(CronTrigger(hour="*", minute=31, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=31, timezone=pytz.timezone('Europe/Moscow')),coalesce=True)
 async def actualize_assembly_tasks_by_wild_from_table():
     assembly__task = AssemblyTaskService()
     await assembly__task.add_assembly_tasks_by_wild_from_table()
 
 
-@scheduler.scheduled_job(CronTrigger(hour="*", minute=5, timezone=pytz.timezone('Europe/Moscow')))
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=5, timezone=pytz.timezone('Europe/Moscow')),coalesce=True)
 async def actualize_group_data_by_assembly_task():
     current_datetime = datetime.datetime.today()
     print(f"[INFO] {current_datetime} Актуализация групповых итоговых данных по сборочным заданиям ")
