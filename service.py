@@ -104,17 +104,8 @@ class Service:
             await orders_revenue_table.update_data(data=orders_revenue_data)
 
     # todo оставить
-    async def update_orders_revenue_data(self, db, account=None, token=None, ):
+    async def update_orders_revenue_data(self, db, account=None, token=None, yesterday_end_date=None, yesterday_begin_date=None):
         account_nm_ids = await self.get_nm_ids_by_account(account=account.upper(), db=db)
-        # Получаем текущую дату и время
-        current_date = datetime.datetime.now()
-
-        yesterday = current_date - datetime.timedelta(days=1)
-        start_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
-        end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
-        # Форматируем даты в нужный формат
-        yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
-        yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
 
         order_revenues_data = await self.get_orders_revenues_data_by_wb(nm_ids=account_nm_ids[account.upper()],
                                                                         begin_date=yesterday_begin_date,
@@ -139,10 +130,21 @@ class Service:
             # net_profit_main_values.update(values)
             net_profit_calc_from_orders_values.update(values)
 
+        # Получаем текущую дату и время
+        current_date = datetime.datetime.now()
+        yesterday = current_date - datetime.timedelta(days=1)
+        start_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
+        end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
+        # Форматируем даты в нужный формат
+        yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+        yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+
         async with Database() as connection:
             tasks = []
             for account, token in api_tokens.items():
-                task = asyncio.create_task(self.update_orders_revenue_data(account=account, token=token, db=connection))
+                task = asyncio.create_task(self.update_orders_revenue_data(account=account, token=token, db=connection,
+                                                                           yesterday_end_date=yesterday_end_date,
+                                                                           yesterday_begin_date=yesterday_begin_date))
                 tasks.append(task)
 
             results = await asyncio.gather(*tasks)
@@ -259,6 +261,10 @@ class SalesService:
 
 
 class OrdersRevenuesService:
+
+    # async def actualize_orders_revenues_db(self):
+    #     gs_connect = ...
+    #     analytics = AnalyticsNMReport()
 
     # todo оставить в service
     async def add_data_in_db_psql_purchase_calculation(self, psql_data_update, net_profit_time, nm_ids_table_data, db):
@@ -759,7 +765,6 @@ async def test3():
     test = AssemblyTaskService()
     await test.add_assembly_tasks_by_wild_from_table()
     # await test.add_assembly_tasks_by_wild_from_table()
-
 
 #
 # asyncio.run(test3())

@@ -19,7 +19,7 @@ class AnalyticsNMReport:
             'Content-Type': 'application/json'
         }
 
-    async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None, ):
+    async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None):
         result_data = {}
         url = self.url.format("detail")
         page = 1
