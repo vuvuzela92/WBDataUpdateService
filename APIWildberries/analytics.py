@@ -19,6 +19,26 @@ class AnalyticsNMReport:
             'Content-Type': 'application/json'
         }
 
+    async def get_return_goods_data(self, date_from, date_to):
+        url = "https://seller-analytics-api.wildberries.ru/api/v1/analytics/goods-return"
+
+        params = {
+            "dateFrom": date_from,
+            "dateTo": date_to
+        }
+
+        for i in range(10):
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(url=url, headers=self.headers, params=params, timeout=250) as response:
+                        print(response.status)
+                        if response.status == 200:
+                            response_result = await response.json()
+                            return response_result
+            except (aiohttp.ClientError, aiohttp.ClientConnectionError, aiohttp.ConnectionTimeoutError) as e:
+                print(e, "sleep 63 sec")
+                await asyncio.sleep(63)
+
     async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None):
         result_data = {}
         url = self.url.format("detail")

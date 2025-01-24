@@ -1,0 +1,2 @@
+class NetProfitFromSalesService:
+    pass

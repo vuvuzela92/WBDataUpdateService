@@ -27,6 +27,7 @@ class Setting:
     PC_NEW_SHEET: str = os.getenv("PC_NEW_SHEET")
     HANGING_SPREADSHEET: str = os.getenv("HANGING_SPREADSHEET")
     ASSEMBLY_TASK_SHEET: str = os.getenv("ASSEMBLY_TASK_SHEET")
+    PC_NEW_SPREADSHEET2: str = os.getenv("PC_NEW_SPREADSHEET2")
 
 
 class DBConfig:

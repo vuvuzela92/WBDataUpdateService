@@ -428,6 +428,7 @@ class PCGoogleSheet:
 
         print(f'Values in range {START_COLUMN}{START_ROW}:{END_COLUMN}{last_row} have been cleared.')
 
+    @retry_on_quota_exceeded()
     async def add_data_to_count_list(self, dict_data, index_row='Артикул'):
         # сначала мы добавляем новые nmId которых нет в листе
         nm_ids_list = list(dict_data.keys())
@@ -478,6 +479,7 @@ class PCGoogleSheet:
 
         self.sheet.batch_update(updates)
 
+    @retry_on_quota_exceeded()
     async def add_current_time(self, current_time):
         # Find the column index of "дата"
         header_row = self.sheet.row_values(1)
@@ -589,7 +591,7 @@ class PCGoogleSheet:
     #     self.sheet.update(range_str, updated_data)
     #
     #     print(f"Данные обновлены в диапазоне {range_str}")
-
+    @retry_on_quota_exceeded()
     async def test_update(self, data_to_update, header_id='id'):
         """Метод добавления данных по заданному заголовку, не затрагивая данные слева от него."""
         # Читаем существующие данные в DataFrame

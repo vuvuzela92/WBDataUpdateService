@@ -27,6 +27,34 @@ from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 
 class Service:
 
+    async def get_data_by_return_goods(self):
+        api_tokens = await get_wb_tokens()
+        date_to = datetime.datetime.today().date()
+        date_from = date_to - datetime.timedelta(days=31)
+        print(date_to)
+        print(date_from)
+        tasks = []
+        for account, token in api_tokens.items():
+            print(account)
+            analytics = AnalyticsNMReport(token=token)
+            task = asyncio.create_task(analytics.get_return_goods_data(date_from=str(date_from), date_to=str(date_to)))
+            tasks.append(task)
+
+        together_result = await asyncio.gather(*tasks)
+        all_statuses = set()
+        all_count_data = []
+        for results in together_result:
+            # pprint(results)
+            print("Количество данны:", len(results))
+            for res in results['report']:
+                # pprint(res)
+                all_statuses.add(res['status'])
+                if res['status'] not in ("Выдано", "В пути в пвз"):
+                    all_count_data.append(res)
+        pprint(all_count_data)
+        print(all_statuses)
+        print(len(all_count_data))
+
     async def get_and_add_sopost_data(self):
         """Актуализация данных по закупочной стоимости товаров из таблицы Сопост в БД"""
         gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().SOPOST_SHEET,
@@ -89,6 +117,7 @@ class Service:
             result = await article_data.get_account_articles(account=account)
         return result
 
+    # todo перенести в SERVICE.orders_revenues
     async def get_orders_revenues_data_by_wb(self, account, token, nm_ids, begin_date, end_date):
         """Получение данных по воронке по дням"""
         analytics = AnalyticsNMReport(token=token)
@@ -103,7 +132,7 @@ class Service:
             orders_revenue_table = OrdersRevenuesTable(db=connection)
             await orders_revenue_table.update_data(data=orders_revenue_data)
 
-    # todo оставить
+    # todo перенести в SERVICE.orders_revenues
     async def update_orders_revenue_data(self, db, account=None, token=None, yesterday_end_date=None, yesterday_begin_date=None):
         account_nm_ids = await self.get_nm_ids_by_account(account=account.upper(), db=db)
 
@@ -115,6 +144,7 @@ class Service:
 
         return order_revenues_data
 
+    # todo перенести в SERVICE.orders_revenues
     async def update_orders_revenue_data_all_account(self):
         orders_service = OrdersRevenuesService()
         api_tokens = await get_wb_tokens()
@@ -262,11 +292,23 @@ class SalesService:
 
 class OrdersRevenuesService:
 
+    # todo перенести в SERVICE.orders_revenues
     # async def actualize_orders_revenues_db(self):
+    #     api_tokens = await get_wb_tokens()
     #     gs_connect = ...
     #     analytics = AnalyticsNMReport()
+    #
+    #     async with Database() as connection:
+    #         tasks = []
+    #         for account, token in api_tokens.items():
+    #             task = asyncio.create_task(self.update_orders_revenue_data(account=account, token=token, db=connection,
+    #                                                                        yesterday_end_date=yesterday_end_date,
+    #                                                                        yesterday_begin_date=yesterday_begin_date))
+    #             tasks.append(task)
+    #
+    #         results = await asyncio.gather(*tasks)
 
-    # todo оставить в service
+    # todo перенести в SERVICE.accurate_net_profit_purchase_calculation
     async def add_data_in_db_psql_purchase_calculation(self, psql_data_update, net_profit_time, nm_ids_table_data, db):
         try:
             accurate_net_profit_pc_table = AccurateNetProfitPCTable(db=db)
@@ -295,7 +337,7 @@ class OrdersRevenuesService:
         except KeyError as e:
             print("[ERROR] (func) add_data_in_db_psql_purchase_calculation, KeyError", e)
 
-    # todo оставить в service
+    # todo перенести в SERVICE.accurate_net_profit_purchase_calculation
     async def update_purchase_calculation_data(self):
         gs_pc_service = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ORDERS_SHEET,
                                       spreadsheet=Setting().SPREADSHEET)
@@ -321,6 +363,8 @@ class OrdersRevenuesService:
 
         gs_pc_service.update_revenue_rows(edit_result)
         print("данные добавлены в таблицу")
+
+    # todo перенести в service
 
 
 async def get_card_data():
@@ -372,6 +416,7 @@ async def get_price_and_discount_data():
         result.update(res)
 
 
+# todo перенести в service
 async def get_quantity_from_wb_warehouse(articles_data):
     """Получение остатков со складов WB разделенный по складам из данных функции get_card_data"""
     tokens = await get_wb_tokens()
@@ -400,6 +445,7 @@ async def get_quantity_from_wb_warehouse(articles_data):
     return accounts_barcodes
 
 
+# todo перенести в service
 async def get_quantity_from_mp_warehouse(account, token, barcodes):
     leftovers_mp = LeftoversMarketplace(token=token)
     warehouse_wb = WarehouseMarketplaceWB(token=token)
@@ -415,6 +461,7 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
     return {account: barcodes_quantity_result}
 
 
+# todo перенести в service
 async def get_full_quantity_from_mp_warehouse(article_data):
     tokens = await get_wb_tokens()
     accounts_barcodes = {}
@@ -474,6 +521,7 @@ async def test2():
     print("очистка завершена")
 
 
+# todo перенести в service
 async def add_buyouts_count():
     yesterday = datetime.datetime.today().date() - datetime.timedelta(days=1)
     # 30 дней назад
@@ -560,7 +608,7 @@ async def actualize_data_in_db():
 
 
 class AssemblyTaskService:
-
+    # todo перенести все в SERVICE.assembly_task
     async def actualize_assembly_tasks_from_db(self):
         """Актуализация сборочных заданий с WB API в бд assembly_task """
         tokens = await get_wb_tokens()
@@ -631,6 +679,7 @@ class AssemblyTaskService:
         await self.actualize_assembly_tasks_from_db()
         print("[INFO] Актуализация статусов по сборочным заданиям в БД")
         print("[INFO] Сбор данных по всем сборочным заданиям и их отменам")
+        current_time = str(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         await self.actualize_status_assembly_tasks_db()
         async with Database() as connection:
             status_assembly_task = StatusAssemblyTaskTable(db=connection)
@@ -672,15 +721,27 @@ class AssemblyTaskService:
                     {"Наборы": metawild, "Заказы-наборы": m_data["Заказы-наборы"], "Отмены-наборы": m_data["Отмены-наборы"]}
                 )
 
-            gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
-                                       spreadsheet=Setting().PC_NEW_SPREADSHEET)
             print("[INFO] Актуализация данных в таблице Сводка(auto)")
-            await gs_connect.add_data_to_count_list(dict_data=data_to_update_from_table, index_row='wild')
-            await gs_connect.test_update(data_to_update=list_metawilds_data_to_update_from_table, header_id="Наборы")
+            try:
+                gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
+                                           spreadsheet=Setting().PC_NEW_SPREADSHEET)
+                await gs_connect.add_data_to_count_list(dict_data=data_to_update_from_table, index_row='wild')
+                await gs_connect.test_update(data_to_update=list_metawilds_data_to_update_from_table, header_id="Наборы")
+                await gs_connect.add_current_time(current_time=current_time)
+                print(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET}, лист Сводка(auto) обновлены")
+            except Exception as e:
+                print(e, f"[ERROR] Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET}")
 
-            print("Данные в таблице Сводка(auto) обновлены")
-            current_time = str(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-            await gs_connect.add_current_time(current_time=current_time)
+            try:
+                gs_connect2 = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
+                                            spreadsheet=Setting().PC_NEW_SPREADSHEET2)
+                await gs_connect2.add_data_to_count_list(dict_data=data_to_update_from_table, index_row='wild')
+                await gs_connect2.test_update(data_to_update=list_metawilds_data_to_update_from_table, header_id="Наборы")
+                await gs_connect2.add_current_time(current_time=current_time)
+                print(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET2}, лист Сводка(auto) обновлены")
+            except Exception as e:
+                print(e, f"[ERROR] Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET2}")
+
 
     async def last_current_assembly_tasks(self):
         # не используется
@@ -765,6 +826,9 @@ async def test3():
     test = AssemblyTaskService()
     await test.add_assembly_tasks_by_wild_from_table()
     # await test.add_assembly_tasks_by_wild_from_table()
+    # test = Service()
+    # await test.get_data_by_return_goods()
+
 
 #
 # asyncio.run(test3())
