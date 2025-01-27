@@ -26,6 +26,26 @@ from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 
 
 class Service:
+    async def get_full_quantity_from_mp_warehouse(self,article_data):
+        tokens = await get_wb_tokens()
+        accounts_barcodes = {}
+        articles_data = await get_card_data()
+
+        for article, data in articles_data.items():
+            account = data['account']
+            barcode = data['barcode']
+            if account not in accounts_barcodes:
+                accounts_barcodes[account] = []
+                accounts_barcodes[account].append(barcode)
+
+        tasks = []
+        for account, token in tokens.items():
+            task = asyncio.create_task(
+                get_quantity_from_mp_warehouse(account=account, barcodes=accounts_barcodes[account], token=token))
+            tasks.append(task)
+        results = await asyncio.gather(*tasks)
+        for res in results:
+            print(res)
 
     async def get_data_by_return_goods(self):
         api_tokens = await get_wb_tokens()
@@ -461,29 +481,6 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
     return {account: barcodes_quantity_result}
 
 
-# todo перенести в service
-async def get_full_quantity_from_mp_warehouse(article_data):
-    tokens = await get_wb_tokens()
-    accounts_barcodes = {}
-    articles_data = await get_card_data()
-
-    for article, data in articles_data.items():
-        account = data['account']
-        barcode = data['barcode']
-        if account not in accounts_barcodes:
-            accounts_barcodes[account] = []
-            accounts_barcodes[account].append(barcode)
-
-    tasks = []
-    for account, token in tokens.items():
-        task = asyncio.create_task(
-            get_quantity_from_mp_warehouse(account=account, barcodes=accounts_barcodes[account], token=token))
-        tasks.append(task)
-    results = await asyncio.gather(*tasks)
-    for res in results:
-        print(res)
-
-
 async def test():
     """Выгрузка с АПИ данные карточек по всем кабинетам"""
     account_articles = PCGoogleSheet(
@@ -742,7 +739,6 @@ class AssemblyTaskService:
             except Exception as e:
                 print(e, f"[ERROR] Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET2}")
 
-
     async def last_current_assembly_tasks(self):
         # не используется
         data_to_update = []
@@ -828,7 +824,6 @@ async def test3():
     # await test.add_assembly_tasks_by_wild_from_table()
     # test = Service()
     # await test.get_data_by_return_goods()
-
 
 #
 # asyncio.run(test3())

@@ -9,7 +9,14 @@ import pytz
 
 from DATABASE.database import Database
 from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
-from service import Service, SalesService, OrdersRevenuesService, AssemblyTaskService
+# from service import Service, SalesService, OrdersRevenuesService, AssemblyTaskService
+from SERVICE.assembly_task import AssemblyTaskService
+from SERVICE.sales import SalesService
+from SERVICE.orders_revenues import OrdersRevenuesService
+from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
+from SERVICE.net_profit_from_sales import NetProfitFromSalesService
+from service import Service
+
 from settings import Setting
 from utils import net_profit_calculation
 
@@ -21,6 +28,7 @@ scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_inst
 @scheduler.scheduled_job(CronTrigger(hour=7, minute=20, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def add_data_from_table_by_buyouts():
     sales_service = SalesService()
+    net_profit_from_sales = NetProfitFromSalesService()
     gs_service = PCGoogleSheet(
         spreadsheet=Setting().SPREADSHEET,
         sheet=Setting().SHEET,
@@ -60,22 +68,22 @@ async def add_data_from_table_by_buyouts():
 
         # сводим данные с бд получаем значение ЧП определяем по дням
         result_data = await net_profit_calculation(db_data=database_data, sheet_data=sheet_data)
-        await sales_service.add_net_profit_sales_data_in_db(db=connection, data=result_data)
+        await net_profit_from_sales.add_net_profit_sales_data_in_db(db=connection, data=result_data)
 
         # получаем данные с таблицы net_profit_from_sales за последние 30 дней
-        result = await sales_service.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
+        result = await net_profit_from_sales.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
 
     gs_service.update_revenue_rows(result)
 
 
 @scheduler.scheduled_job(CronTrigger(hour=7, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')),coalesce=True)
 async def add_data_from_table_by_orders_and_net_profit():
-    orders = Service()
+    orders = OrdersRevenuesService()
+    anp_purchase_calculation = AccurateNetProfitPurchaseCalculationService()
     print("Актуализируем данные по артикулам из листа MAIN в лист Расчет от заказов")
     update_columns_in_purchase_calculation(worksheet_name=Setting().ORDERS_SHEET)
     await orders.update_orders_revenue_data_all_account()
-    orders_revenues = OrdersRevenuesService()
-    await orders_revenues.update_purchase_calculation_data()
+    await anp_purchase_calculation.update_purchase_calculation_data()
 
 
 @scheduler.scheduled_job(IntervalTrigger(hours=1),coalesce=True)
