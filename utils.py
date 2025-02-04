@@ -300,7 +300,6 @@ async def net_profit_calculation(sheet_data, db_data):
     # article_id, date, count_by_sales, sum_by_sales, percent_by_conditions, tax, cost_in_purchase, result_net_profit
     for article, data in db_data.items():
         if article in cost_price_by_article:
-            print(article, cost_price_by_article)
             # if article not in result_data:
             n = data['sum_pwd'] - (data['sum_pwd'] / 100 * percent)
             result_np = n - (n / 100 * tax) - (cost_price_by_article[article] * data['sales_count'])

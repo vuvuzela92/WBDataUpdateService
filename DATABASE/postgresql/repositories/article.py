@@ -65,3 +65,9 @@ class ArticleTable:
         query_result = await self.db.fetch(query, account)
         return {account: [row['nm_id'] for row in query_result]}
 
+    async def get_accounts_and_articles(self):
+        query = """
+        SELECT account,nm_id FROM article;"""
+
+        query_result = await self.db.fetch(query)
+        return query_result

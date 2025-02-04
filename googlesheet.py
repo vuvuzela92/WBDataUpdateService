@@ -1,16 +1,14 @@
 import asyncio
-import json
 import time
-from datetime import timedelta, datetime
+from datetime import datetime
 from pprint import pprint
 
 import pandas
-from gspread.utils import rowcol_to_a1
 
 import gspread
 import requests
 from gspread import Client, service_account
-from utils import get_nm_ids_in_db, column_index_to_letter, get_data_for_nm_ids, subtract_percentage
+from utils import column_index_to_letter
 import pandas as pd
 
 
@@ -32,6 +30,21 @@ def retry_on_quota_exceeded(max_retries=10, delay=60):
 
     return decorator
 
+def retry_on_quota_exceeded_async(max_retries=10, delay=60):
+    def decorator(func):
+        async def async_wrapper(*args, **kwargs):
+            retries = 0
+            while retries < max_retries:
+                try:
+                    return await func(*args, **kwargs)
+                except gspread.exceptions.APIError as e:
+                    print(e)
+                    print(f"Async sleep {delay} sec [сработал декоратор]")
+                    await asyncio.sleep(delay)
+                    retries += 1
+            raise Exception("Не удалось выполнить операцию после нескольких попыток.")
+        return async_wrapper
+    return decorator
 
 class PCGoogleSheet:
     def __init__(self, spreadsheet: str, sheet: str, creds_json='creds.json'):
@@ -289,7 +302,8 @@ class PCGoogleSheet:
         # self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
         # self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
 
-    def update_revenue_rows(self, data_json):
+    @retry_on_quota_exceeded_async()
+    async def update_revenue_rows(self, data_json):
         data = self.sheet.get_all_records(expected_headers=[])
         df = pd.DataFrame(data)
 
@@ -316,7 +330,7 @@ class PCGoogleSheet:
                 row_number = idx + 2  # +2 потому что индексация в Google Таблицах начинается с 1, а первая строка - заголовки
                 for column in row.index:
                     if column in headers:
-                        # +2 потому что индексация в Google Таблицах начинается с 1 (я хз почему именно в этой таблице нужно делать +2)
+                        # +1 потому что индексация в Google Таблицах начинается с 1 строки
                         column_index = headers.index(column) + 1
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
@@ -528,7 +542,6 @@ class PCGoogleSheet:
     #     # Обновление листа, начиная со второй строки (пропустите заголовки)
     #     self.sheet.update('A2', updated_data)
 
-    import pandas as pd
 
     # async def test_update(self, data_to_update, header_id='id'):
     #     """Метод добавления данных по заданному заголовку, не затрагивая данные слева от него."""
@@ -609,7 +622,6 @@ class PCGoogleSheet:
             return
 
         # Получить столбец для обновления
-        from string import ascii_uppercase
         def get_column_letter(index):
             column = ""
             while index > 0:

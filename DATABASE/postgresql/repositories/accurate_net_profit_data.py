@@ -80,7 +80,7 @@ class AccurateNetProfitTable:
 
         return [result_nm_id["article_id"] for result_nm_id in not_found_nm_ids]
 
-    async def get_net_profit_by_date(self, date):
+    async def get_sum_net_profit_by_date(self, date):
         date_obj = datetime.datetime.strptime(date, "%Y-%m-%d")
 
         select_query = f"""
@@ -93,4 +93,42 @@ class AccurateNetProfitTable:
         result = await self.db.fetch(select_query, date_obj)
         return result
 
+    async def get_orders_data_by_article_from_date(self, date):
+        date_obj = datetime.datetime.strptime(date, "%Y-%m-%d")
+        select_query = f"""
+        SELECT article_id, sum(orders) as sum_orders FROM accurate_net_profit_data
+        WHERE date = $1
+        GROUP BY article_id
+        ORDER BY sum_orders desc;
+        """
 
+        result = await self.db.fetch(select_query, date_obj)
+        return result
+
+    async def get_all_data_by_articles_and_date(self, date, articles):
+        date_obj = datetime.datetime.strptime(date, "%Y-%m-%d")
+        str_articles = ", ".join(map(str, articles))
+        select_query = f"""
+        SELECT * FROM accurate_net_profit_data
+        WHERE date = $1 AND article_id IN ({str_articles});
+        """
+        result = await self.db.fetch(select_query, date_obj)
+        return result
+
+    async def update_data_by_id(self, update_data):
+        # Разделяем данные на два отдельных списка
+        ids = [item[0] for item in update_data]
+        values = [item[1] for item in update_data]
+
+        query = """
+            UPDATE accurate_net_profit_data AS anpd
+            SET orders = data.value
+            FROM (
+                SELECT unnest($1::INTEGER[]) AS id, 
+                       unnest($2::INTEGER[]) AS value
+            ) AS data
+            WHERE anpd.id = data.id;
+        """
+
+        async with self.db.transaction():
+            await self.db.execute(query, ids, values)

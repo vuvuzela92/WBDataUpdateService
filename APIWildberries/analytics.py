@@ -84,8 +84,7 @@ class AnalyticsNMReport:
                                             "cancel_sum_rub": selected_period["cancelSumRub"],
                                         }}
                                     )
-                                is_next_page = response_result["data"][
-                                    "isNextPage"]  # если True - while будет продолжен
+                                is_next_page = response_result["data"]["isNextPage"]  # если True - while будет продолжен
                                 page += 1
                                 print("is_next_page", is_next_page)
                                 print("page", page)

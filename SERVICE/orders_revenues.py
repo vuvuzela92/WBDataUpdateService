@@ -84,3 +84,20 @@ class OrdersRevenuesService:
                 psql_data_update=psql_data_update,
                 db=connection
             )
+
+
+
+    # async def actualize_orders_revenues_db(self):
+    #     api_tokens = await get_wb_tokens()
+    #     gs_connect = ...
+    #     analytics = AnalyticsNMReport()
+    #
+    #     async with Database() as connection:
+    #         tasks = []
+    #         for account, token in api_tokens.items():
+    #             task = asyncio.create_task(self.update_orders_revenue_data(account=account, token=token, db=connection,
+    #                                                                        yesterday_end_date=yesterday_end_date,
+    #                                                                        yesterday_begin_date=yesterday_begin_date))
+    #             tasks.append(task)
+    #
+    #         results = await asyncio.gather(*tasks)

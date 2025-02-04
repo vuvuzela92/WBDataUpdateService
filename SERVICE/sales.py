@@ -1,8 +1,11 @@
 import asyncio
+import datetime
 
 from APIWildberries.statistics import StatisticWB
+from DATABASE.database import Database
 from DATABASE.postgresql.repositories.sales_data import SalesTable
-from settings import get_wb_tokens
+from googlesheet import PCGoogleSheet
+from settings import get_wb_tokens, Setting
 
 
 class SalesService:
@@ -60,3 +63,28 @@ class SalesService:
                 "date": data['date']
             }
         return edit_result
+
+
+async def actualize_data_in_db():
+    gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().BUYOUTS_COUNT_SHEET,
+                               spreadsheet=Setting().SPREADSHEET)
+    # yesterday = datetime.datetime.today().date() - datetime.timedelta(days=1)
+    # 30 дней назад
+    sales_service = SalesService()
+    yesterday = datetime.datetime.today() - datetime.timedelta(days=39)
+    add_from_table_data = {}
+    for i in range(10):
+        day = yesterday + datetime.timedelta(days=i)
+        async with Database() as connection:
+            yesterday_format_from_resp = day.strftime(format="%Y-%m-%d")
+            print(yesterday_format_from_resp)
+            result_db = await sales_service.get_sales_data_by_db(db=connection, day=yesterday_format_from_resp)
+
+            for article, data in result_db.items():
+                format_date = data['date'].strftime("%d.%m")
+                if int(article) not in add_from_table_data:
+                    add_from_table_data[int(article)] = {}
+                add_from_table_data[int(article)][format_date] = data['sales_count']
+
+    # pprint(add_from_table_data)
+    await gs_connect.add_data_to_count_list(dict_data=add_from_table_data)

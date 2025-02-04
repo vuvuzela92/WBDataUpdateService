@@ -1,6 +1,4 @@
 import asyncio
-from pprint import pprint
-
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
@@ -9,7 +7,6 @@ import pytz
 
 from DATABASE.database import Database
 from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
-# from service import Service, SalesService, OrdersRevenuesService, AssemblyTaskService
 from SERVICE.assembly_task import AssemblyTaskService
 from SERVICE.sales import SalesService
 from SERVICE.orders_revenues import OrdersRevenuesService
@@ -22,7 +19,30 @@ from utils import net_profit_calculation
 
 # Создаем экземпляр асинхронного планировщика
 # scheduler = AsyncIOScheduler()
-scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances':1} )
+scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
+
+
+@scheduler.scheduled_job(CronTrigger(hour=8, minute=30, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+async def actualize_gsheet_data_by_anp_and_orders_revenues():
+    """Актуализация данных по выручке и количестве заказов в бд таблицах (accurate_net_profit_data, orders_revenues) и чп в гугл листе"""
+    days_ago = 1  # данные за сколько дней назад (1 - вчера)Запрещено для этого метода указывать текущий день
+    service = Service()
+    # Актуализируем данные в бд по заказам и выручке в таблицах с чп и воронке продаж. Собираем данные для актуализации их в гугл таблицах
+    result_to_update = await service.actualize_net_profit_data_and_revenues_orders(days_ago=days_ago)
+    print("Актуализируем данные по ЧП и выручке в листе MAIN")
+    gs_service_main = PCGoogleSheet(
+        spreadsheet=Setting().UNIT_SPREADSHEET,
+        sheet=Setting().UNIT_SHEET,
+        creds_json=Setting().CREEDS_FILE_NAME
+    )
+    await gs_service_main.update_revenue_rows(result_to_update['unit_data'])
+    print("Актуализируем данные по заказам в листе Количество заказов")
+    gs_service_orders = PCGoogleSheet(
+        spreadsheet=Setting().UNIT_SPREADSHEET,
+        sheet=Setting().UNIT_ORDERS_COUNT_SHEET,
+        creds_json=Setting().CREEDS_FILE_NAME
+    )
+    await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
 
 
 @scheduler.scheduled_job(CronTrigger(hour=7, minute=20, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
@@ -73,10 +93,10 @@ async def add_data_from_table_by_buyouts():
         # получаем данные с таблицы net_profit_from_sales за последние 30 дней
         result = await net_profit_from_sales.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
 
-    gs_service.update_revenue_rows(result)
+    await gs_service.update_revenue_rows(result)
 
 
-@scheduler.scheduled_job(CronTrigger(hour=7, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')),coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=7, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def add_data_from_table_by_orders_and_net_profit():
     orders = OrdersRevenuesService()
     anp_purchase_calculation = AccurateNetProfitPurchaseCalculationService()
@@ -86,7 +106,7 @@ async def add_data_from_table_by_orders_and_net_profit():
     await anp_purchase_calculation.update_purchase_calculation_data()
 
 
-@scheduler.scheduled_job(IntervalTrigger(hours=1),coalesce=True)
+@scheduler.scheduled_job(IntervalTrigger(hours=1), coalesce=True)
 async def actually_cost_price_in_db():
     current_datetime = datetime.datetime.today()
     print(f"[INFO {current_datetime}] Актуализация данных по закупочной стоимости в БД")
@@ -96,13 +116,13 @@ async def actually_cost_price_in_db():
     print(f"[INFO] Актуализация зак. ст. завершена. Данные в бд таблицы cost_price обновлено. Время выполнения:{end_time}")
 
 
-@scheduler.scheduled_job(CronTrigger(hour="*", minute=31, timezone=pytz.timezone('Europe/Moscow')),coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=31, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def actualize_assembly_tasks_by_wild_from_table():
     assembly__task = AssemblyTaskService()
     await assembly__task.add_assembly_tasks_by_wild_from_table()
 
 
-@scheduler.scheduled_job(CronTrigger(hour="*", minute=5, timezone=pytz.timezone('Europe/Moscow')),coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=5, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def actualize_group_data_by_assembly_task():
     current_datetime = datetime.datetime.today()
     print(f"[INFO] {current_datetime} Актуализация групповых итоговых данных по сборочным заданиям ")
