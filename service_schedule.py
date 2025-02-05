@@ -21,6 +21,10 @@ from utils import net_profit_calculation
 # scheduler = AsyncIOScheduler()
 scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
 
+# @scheduler.scheduled_job(IntervalTrigger(hours=1), coalesce=True)
+# async def actualize_net_profit_orders_revenue_current_day():
+#     """Актуализация в бд данных по чистой прибыли и воронке продаж"""
+
 
 @scheduler.scheduled_job(CronTrigger(hour=8, minute=30, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def actualize_gsheet_data_by_anp_and_orders_revenues():
@@ -122,7 +126,7 @@ async def actualize_assembly_tasks_by_wild_from_table():
     await assembly__task.add_assembly_tasks_by_wild_from_table()
 
 
-@scheduler.scheduled_job(CronTrigger(hour="*", minute=5, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=1, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def actualize_group_data_by_assembly_task():
     current_datetime = datetime.datetime.today()
     print(f"[INFO] {current_datetime} Актуализация групповых итоговых данных по сборочным заданиям ")

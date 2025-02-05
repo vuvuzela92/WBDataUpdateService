@@ -11,6 +11,40 @@ from settings import get_wb_tokens, Setting
 
 
 class OrdersRevenuesService:
+
+    async def get_all_account_orders_revenues_data_by_day(self, days_ago):
+        api_tokens = await get_wb_tokens()
+        article_service = ArticleService()
+        nm_ids_by_account = await article_service.get_articles_by_account()
+        # Получаем текущую дату и время
+        current_date = datetime.datetime.now()
+        yesterday = current_date - datetime.timedelta(days=days_ago)
+        start_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
+        end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
+        # Форматируем даты в нужный формат
+        yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+        yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+        print(yesterday_begin_date)
+        print(yesterday_end_date)
+        print(start_of_yesterday.date())
+        tasks = []
+        orders_revenues = OrdersRevenuesService()
+        for account, token in api_tokens.items():
+            print(account.capitalize())
+            nm_ids = nm_ids_by_account[account.upper()]
+            task = asyncio.create_task(
+                orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token, begin_date=yesterday_begin_date,
+                                                               end_date=yesterday_end_date))
+            tasks.append(task)
+        together_result = await asyncio.gather(*tasks)
+
+        ready_orders_revenues_data = {}
+
+        for res in together_result:
+            ready_orders_revenues_data.update(res)
+
+        return ready_orders_revenues_data
+
     async def get_orders_revenues_data_by_wb(self, account, token, nm_ids, begin_date, end_date):
         """Получение данных по воронке по дням"""
         analytics = AnalyticsNMReport(token=token)

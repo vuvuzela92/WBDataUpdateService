@@ -2,6 +2,7 @@ import datetime
 from pprint import pprint
 import asyncio
 
+from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
 from SERVICE.accurate_net_profit_data import AccurateNetProfitDataService
 from SERVICE.article import ArticleService
 from SERVICE.orders_revenues import OrdersRevenuesService
@@ -23,6 +24,25 @@ from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 
 
 class Service:
+
+    async def actualize_net_profit_and_orders_revenues_data(self):
+        # todo выгружаем с апи вб данных по воронке
+        orders_revenues = OrdersRevenuesService()
+        gs_service_main = PCGoogleSheet(
+            spreadsheet=Setting().UNIT_SPREADSHEET,
+            sheet=Setting().UNIT_SHEET,
+            creds_json=Setting().CREEDS_FILE_NAME
+        )
+        ready_orders_revenues_data = await orders_revenues.get_all_account_orders_revenues_data_by_day(days_ago=0)
+
+        # todo получаем с таблицы данные по чп артикульно
+        np_column_name = "Чистая прибыль 1ед."
+        gs_service_main.create_lk_articles_dict(np_column_name=np_column_name)
+        gs_service_main.create_lk_articles_list()
+        # todo делаем перерасчет по чп в бд
+        # todo актуализируем данные по воронке в бд
+        # todo получаем общий словарь по чп и воронке по текущему дню
+
     async def actualize_net_profit_data_and_revenues_orders(self, days_ago):
         """Актуализация данных по выручке с воронки, заказам, поправка чистой прибыли по заказам (accurate_net_profit_data, orders_revenues)"""
         api_tokens = await get_wb_tokens()
@@ -40,12 +60,10 @@ class Service:
         print(yesterday_end_date)
         print(start_of_yesterday.date())
         tasks = []
-        all_nm_ids = []
         orders_revenues = OrdersRevenuesService()
         for account, token in api_tokens.items():
             print(account.capitalize())
             nm_ids = nm_ids_by_account[account.upper()]
-            all_nm_ids.extend(nm_ids)
             task = asyncio.create_task(
                 orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token, begin_date=yesterday_begin_date,
                                                                end_date=yesterday_end_date))
@@ -70,7 +88,7 @@ class Service:
         async with Database() as connection:
             # актуализация данных по выручке и количеству заказов
             await orders_revenues.update_orders_revenues_data_in_db(orders_revenue_data=ready_orders_revenues_data, db=connection)
-            # todo получение чистой прибыли по артикулу в виде словаря за конкретный день с функции
+            # получение чистой прибыли по артикулу в виде словаря за конкретный день
             snp_by_article_dict = await accurate_npd.get_sum_net_profit_by_date(date=start_of_yesterday.date(), connection=connection)
             for article, date_snp_data in snp_by_article_dict.items():
                 funnel_data_by_article = ready_orders_revenues_data.get(article, None)
@@ -386,7 +404,7 @@ async def add_buyouts_count():
 async def test123():
     service = Service()
     # Актуализируем данные в бд по заказам и выручке в таблицах с чп и воронке продаж. Собираем данные для актуализации их в гугл таблицах
-    result_to_update = await service.actualize_net_profit_data_and_revenues_orders(days_ago=1)
+    result_to_update = await service.actualize_net_profit_data_and_revenues_orders(days_ago=3)
 
     print("Актуализируем данные по ЧП и выручке в листе MAIN")
     gs_service_main = PCGoogleSheet(

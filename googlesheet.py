@@ -80,7 +80,7 @@ class PCGoogleSheet:
             print(f"Заголовок {header} уже есть в таблице")
             return False
 
-    def create_lk_articles_dict(self, np_columns_name="ЧП"):
+    def create_lk_articles_dict(self, np_column_name="ЧП"):
         """Создает словарь из ключей кабинета и его Артикулов"""
         data = self.sheet.get_all_records()
         df = pd.DataFrame(data)
@@ -89,7 +89,7 @@ class PCGoogleSheet:
 
             article = row['Артикул']
             lk = row['ЛК'].upper()
-            profit = row[np_columns_name]
+            profit = row[np_column_name]
             # Пропускаем строки с пустыми значениями в столбце "ЛК" "Артикул"
             if pd.isna(lk) or lk == "":
                 continue

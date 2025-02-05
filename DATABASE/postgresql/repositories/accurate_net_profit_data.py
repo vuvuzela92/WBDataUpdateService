@@ -26,7 +26,8 @@ class AccurateNetProfitTable:
 
             net_profit_query = """
             INSERT INTO accurate_net_profit_data (article_id, net_profit, date, time, orders)
-            VALUES ($1, $2, $3, $4, $5) ;
+            SELECT $1, $2, $3, $4, $5
+            WHERE EXISTS (SELECT 1 FROM article WHERE article.nm_id = $1)
             """
             await self.db.executemany(net_profit_query, net_profit_data)
 
@@ -132,3 +133,16 @@ class AccurateNetProfitTable:
 
         async with self.db.transaction():
             await self.db.execute(query, ids, values)
+
+    async def get_net_profit_by_date(self, date):
+        date_obj = datetime.datetime.strptime(date, "%Y-%m-%d")
+
+        select_query = f"""
+        SELECT article_id, sum(sum_net_profit) as sum_snp FROM accurate_net_profit_data
+        WHERE date = $1
+        GROUP BY article_id
+        ORDER BY sum_snp desc;
+        """
+
+        result = await self.db.fetch(select_query, date_obj)
+        return result
