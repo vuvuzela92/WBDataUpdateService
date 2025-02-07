@@ -21,9 +21,12 @@ from utils import net_profit_calculation
 # scheduler = AsyncIOScheduler()
 scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
 
-# @scheduler.scheduled_job(IntervalTrigger(hours=1), coalesce=True)
-# async def actualize_net_profit_orders_revenue_current_day():
-#     """Актуализация в бд данных по чистой прибыли и воронке продаж"""
+
+@scheduler.scheduled_job(IntervalTrigger(minutes=5), coalesce=True)
+async def actualize_net_profit_orders_revenue_current_day():
+    """Актуализация в бд данных по чистой прибыли и воронке продаж"""
+    service = Service()
+    await service.actualize_net_profit_and_orders_revenues_data()
 
 
 @scheduler.scheduled_job(CronTrigger(hour=8, minute=30, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
@@ -32,7 +35,7 @@ async def actualize_gsheet_data_by_anp_and_orders_revenues():
     days_ago = 1  # данные за сколько дней назад (1 - вчера)Запрещено для этого метода указывать текущий день
     service = Service()
     # Актуализируем данные в бд по заказам и выручке в таблицах с чп и воронке продаж. Собираем данные для актуализации их в гугл таблицах
-    result_to_update = await service.actualize_net_profit_data_and_revenues_orders(days_ago=days_ago)
+    result_to_update = await service.recalculations_actualize_net_profit_data_and_revenues_orders(days_ago=days_ago)
     print("Актуализируем данные по ЧП и выручке в листе MAIN")
     gs_service_main = PCGoogleSheet(
         spreadsheet=Setting().UNIT_SPREADSHEET,
@@ -74,7 +77,7 @@ async def add_data_from_table_by_buyouts():
         await gs_service.clean_rows_save_formulas()
         print("Ячейки в листе Продажи очищены")
     except:
-        print("[ERROR].Попытка очистки ячеек в листе Продажи.Неотслеживаемая ошибка")
+        print("[ERROR].Попытка очистки ячеек в листе Продажи. Неотслеживаемая ошибка")
 
     print("Актуализируем данные по артикулам из листа MAIN в лист ПРОДАЖИ")
 

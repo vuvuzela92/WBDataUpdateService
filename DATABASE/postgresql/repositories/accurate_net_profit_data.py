@@ -21,8 +21,8 @@ class AccurateNetProfitTable:
         """Добавления ЧП и заказов по новым артикулам которых нет в таблице"""
         async with self.db.transaction():
             net_profit_data = [
-                (nm_id, nm_ids_net_profit[nm_id], datetime.datetime.strptime(data[nm_id]['dt'], '%Y-%m-%d').date(),
-                 time, data[nm_id]['ordersCount']) for nm_id in new_nm_ids]
+                (nm_id, nm_ids_net_profit[nm_id], datetime.datetime.strptime(data[nm_id]['date'], '%Y-%m-%d').date(),
+                 time, data[nm_id]['orders_count']) for nm_id in new_nm_ids]
 
             net_profit_query = """
             INSERT INTO accurate_net_profit_data (article_id, net_profit, date, time, orders)
@@ -43,7 +43,7 @@ class AccurateNetProfitTable:
             db_nm_ids_orders = dict(result)
 
             subtractions_orders_result = {
-                nm_id: response_data[nm_id]["ordersCount"] - db_nm_ids_orders[nm_id] for nm_id in response_data
+                nm_id: response_data[nm_id]["orders_count"] - db_nm_ids_orders[nm_id] for nm_id in response_data
             }
 
             # Запрос для добавления или обновления данных

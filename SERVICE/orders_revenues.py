@@ -12,21 +12,13 @@ from settings import get_wb_tokens, Setting
 
 class OrdersRevenuesService:
 
-    async def get_all_account_orders_revenues_data_by_day(self, days_ago):
+    async def get_all_account_orders_revenues_data_by_day(self,  yesterday_begin_date, yesterday_end_date):
         api_tokens = await get_wb_tokens()
         article_service = ArticleService()
         nm_ids_by_account = await article_service.get_articles_by_account()
-        # Получаем текущую дату и время
-        current_date = datetime.datetime.now()
-        yesterday = current_date - datetime.timedelta(days=days_ago)
-        start_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
-        end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
-        # Форматируем даты в нужный формат
-        yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
-        yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+
         print(yesterday_begin_date)
         print(yesterday_end_date)
-        print(start_of_yesterday.date())
         tasks = []
         orders_revenues = OrdersRevenuesService()
         for account, token in api_tokens.items():

@@ -10,6 +10,35 @@ import datetime
 import pytz
 
 
+def exclude_articles(alpha_articles_data: dict, betta_articles_data: dict):
+    filter_articles_data = {}
+    for articles, net_profit in alpha_articles_data.items():
+        check_article = betta_articles_data.get(articles, None)
+        if check_article is not None:
+            filter_articles_data[articles] = check_article
+    return filter_articles_data
+
+
+def get_dates_by_num(days_ago) -> [datetime, str, str]:
+    """ Возвращает начало и конец дня вычитав значение days_ago
+        yesterday_begin_date: datetime
+        yesterday_end_date: datetime
+    """
+    current_date = datetime.datetime.now()  # Получаем текущую дату и время
+    print(current_date)
+    yesterday = current_date - datetime.timedelta(days=days_ago)
+    start_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
+    end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
+    if start_of_yesterday.date() == current_date.date():
+        print("попал")
+        end_of_yesterday = current_date - datetime.timedelta(seconds=10)
+    # Форматируем даты в нужный формат
+    yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+    yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+
+    return start_of_yesterday, yesterday_begin_date, yesterday_end_date
+
+
 def convert_to_moscow_date(dt_str):
     # Parse the datetime string as UTC
     dt_utc = datetime.datetime.fromisoformat(dt_str).replace(tzinfo=pytz.UTC)
