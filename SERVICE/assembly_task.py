@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+from pprint import pprint
 
 from APIWildberries.marketplace import AssemblyTasksMarketplaceWB
 from DATABASE.database import Database
@@ -213,6 +214,10 @@ class AssemblyTaskService:
                                          spreadsheet=Setting().HANGING_SPREADSHEET)
         gs_connect_hours = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания.ЧАСЫ(auto)",
                                          spreadsheet=Setting().HANGING_SPREADSHEET)
+        print('state_data_to_update')
+        pprint(state_data_to_update)
+        print('hours_data_to_update')
+        pprint(hours_data_to_update)
         await gs_connect_state.update_data_by_wild_and_account(data_to_update=state_data_to_update)
         await gs_connect_hours.update_data_by_wild_and_account(data_to_update=hours_data_to_update)
 
