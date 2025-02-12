@@ -89,13 +89,14 @@ class PCGoogleSheet:
 
             article = row['Артикул']
             lk = row['ЛК'].upper()
-            profit = row[np_column_name]
+            profit = str(row[np_column_name]).replace('\xa0', '')
             # Пропускаем строки с пустыми значениями в столбце "ЛК" "Артикул"
             if pd.isna(lk) or lk == "":
                 continue
             if pd.isna(article) or article == "":
                 continue
             if str(profit).lstrip('-').isdigit() is False:
+                print("невалидное значение ЧП:",article,profit, [profit], type(profit))
                 continue
             if lk.upper() not in lk_articles_dict:
                 lk_articles_dict[lk.upper()] = {}

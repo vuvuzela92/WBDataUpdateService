@@ -70,8 +70,8 @@ def new_merge_dicts(d1, d2):
     return result
 
 
-def calculate_sum_for_logistic(for_one_liter: int,
-                               next_liters: int,
+def calculate_sum_for_logistic(for_one_liter: float,
+                               next_liters: float,
                                length,
                                width: int,
                                height: int):

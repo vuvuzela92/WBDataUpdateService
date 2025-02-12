@@ -197,8 +197,8 @@ class Service:
                 subject_names.add(data["subject_name"])  # собираем множество с предметами
                 result_log_value = calculate_sum_for_logistic(
                     # на лету считаем "Логистика от склада WB до ПВЗ"
-                    for_one_liter=int(current_tariffs_data["boxDeliveryBase"]),
-                    next_liters=int(current_tariffs_data["boxDeliveryLiter"]),
+                    for_one_liter=float(current_tariffs_data["boxDeliveryBase"].replace(',', '.')),
+                    next_liters=float(current_tariffs_data["boxDeliveryLiter"].replace(',', '.')),
                     height=int(data['height']),
                     length=int(data['length']),
                     width=int(data['width']), )
@@ -314,6 +314,7 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
 
 
 async def test():
+    time_start = datetime.datetime.today()
     """Выгрузка с АПИ данные карточек по всем кабинетам"""
     account_articles = PCGoogleSheet(
         spreadsheet=Setting().UNIT_SPREADSHEET,
@@ -337,6 +338,9 @@ async def test():
 
     for res in together_results:
         add_in_db_result.update(res)
+    pprint(add_in_db_result)
+    print(len(add_in_db_result))
+    print(datetime.datetime.today() - time_start)
 
 
 async def test2():
@@ -433,9 +437,10 @@ async def test123():
     await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
 
 
-# async def test1234():
-#     service = Service()
-#     await service.actualize_net_profit_and_orders_revenues_data()
+async def test1234():
+    service = Service()
+    await service.actualize_net_profit_and_orders_revenues_data()
 #
 #
+# asyncio.run(test1234())
 # asyncio.run(test1234())
