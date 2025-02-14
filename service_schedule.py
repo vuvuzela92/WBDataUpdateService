@@ -29,6 +29,13 @@ async def actualize_net_profit_orders_revenue_current_day():
     await service.actualize_net_profit_and_orders_revenues_data()
 
 
+@scheduler.scheduled_job(IntervalTrigger(minutes=6), coalesce=True)
+async def actualize_all_card_data_in_db():
+    """Задача обновления состояния данных карточек по всем кабинетам"""
+    service = Service()
+    await service.actualize_card_data_in_db()
+
+
 @scheduler.scheduled_job(CronTrigger(hour=8, minute=30, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def actualize_gsheet_data_by_anp_and_orders_revenues():
     """Актуализация данных по выручке и количестве заказов в бд таблицах (accurate_net_profit_data, orders_revenues) и чп в гугл листе"""

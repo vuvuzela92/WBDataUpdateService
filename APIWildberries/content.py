@@ -8,6 +8,7 @@ from aiohttp import ClientSession
 
 from settings import get_wb_tokens
 from utils import add_data_for_nm_ids, add_data_from_warehouse, process_local_vendor_code
+import requests
 
 
 class Content:
@@ -191,7 +192,7 @@ class ListOfCardsContent:
                                     if "photos" in card:
                                         photo = card["photos"][0]["tm"]
                                     card_result_for_match[card["nmID"]].update({
-                                        "photo": photo,
+                                        "photo_link": photo,
                                     })
                                     # удаление артикула найденного из полученного списка
                                     nm_ids_list_for_edit.remove(card["nmID"])
@@ -217,4 +218,73 @@ class ListOfCardsContent:
         print(account, len(card_result_for_match))
         print("Невалидные артикулы в запросе:")
         print(nm_ids_list_for_edit)
+        return card_result_for_match
+
+    async def get_all_list_of_cards_async(self, limit: int = 100,
+                                          account=None) -> json:
+        """Получение всех карточек  по совпадению с nm_ids_list"""
+        url = self.url.format("list")
+        card_result_for_match = {}
+        json_obj = {
+            "settings": {
+                "cursor": {
+                    "limit": limit
+                },
+                "filter": {
+                    "withPhoto": -1
+                }
+            }
+        }
+        # данные для пагинации списков с карточками
+        total = 1
+        updated_at = None
+        cursor_nm_id = None
+        while True:
+            for i in range(10):
+                try:
+                    async with ClientSession() as session:
+                        async with session.post(url, headers=self.headers, json=json_obj) as response:
+                            response_result = await response.json()
+                            # переопределяем количество предоставленное в запросе
+                            total = response_result["cursor"]["total"]
+                            updated_at = response_result["cursor"]["updatedAt"]
+                            cursor_nm_id = response_result["cursor"]["nmID"]
+                            for card in response_result["cards"]:
+                                # добавляем в словарь данные по карточке по ключу артикула на русском
+                                card_result_for_match[card["nmID"]] = {
+                                    "article_id": card["nmID"],
+                                    "length": card["dimensions"]["length"],
+                                    "width": card["dimensions"]["width"],
+                                    "height": card["dimensions"]["height"],
+                                    "subject_name": card["subjectName"],
+                                    "barcode": card["sizes"][0]["skus"][-1],
+                                    "local_vendor_code": process_local_vendor_code(card["vendorCode"]),
+                                    "vendor_code": card["vendorCode"],
+                                    "account": account,
+                                    "skus": card["sizes"][0]["skus"]
+                                }
+                                photo = "НЕТ"
+                                if "photos" in card:
+                                    photo = card["photos"][0]["tm"]
+                                card_result_for_match[card["nmID"]].update({
+                                    "photo_link": photo,
+                                })
+
+                    # что бы прервать range
+                    break
+                except aiohttp.ClientError as e:
+                    print(e, "time sleep 63 sec")
+                    await asyncio.sleep(63)
+                    continue
+
+            if total < limit:
+                print(account, "total:", total)
+                break
+            else:
+                update_data = {
+                    "updatedAt": updated_at,
+                    "nmID": cursor_nm_id
+                }
+                json_obj["settings"]["cursor"].update(update_data)
+        print(account, len(card_result_for_match))
         return card_result_for_match

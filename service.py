@@ -3,6 +3,8 @@ from pprint import pprint
 import asyncio
 
 from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
+from DATABASE.postgresql.repositories.article import ArticleTable
+from DATABASE.postgresql.repositories.card_data import CardData
 from SERVICE.accurate_net_profit_data import AccurateNetProfitDataService
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.article import ArticleService
@@ -28,6 +30,58 @@ from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 
 class Service:
 
+    async def actualize_card_data_in_db(self):
+        """Обновление состояния данных карточек по всем кабинетам"""
+        print("Обновление состояния данных карточек по всем кабинетам в бд")
+        time_start = datetime.datetime.today()
+        account_articles = PCGoogleSheet(
+            spreadsheet=Setting().UNIT_SPREADSHEET,
+            sheet=Setting().UNIT_SHEET,
+            creds_json=Setting().CREEDS_FILE_NAME
+        ).create_lk_articles_list()
+        tasks = []
+        for account, nm_ids in account_articles.items():
+            tokens = await get_wb_tokens()
+            token = tokens[account.capitalize()]
+            task = asyncio.create_task(self.get_actually_data_by_account(
+                token=token,
+                account=account,
+                articles=nm_ids
+            ))
+            tasks.append(task)
+
+        together_results = await asyncio.gather(*tasks)
+
+        to_update_card_data = []
+        to_update_article = []
+        current_time = datetime.datetime.today()
+        for results in together_results:
+            for article, card_data in results.items():
+                try:
+                    to_update_article.append(
+                        (article, card_data['account'], card_data['local_vendor_code'], card_data['vendor_code'])
+                    )
+                    to_update_card_data.append(
+                        (article, card_data.get('barcode', None), card_data.get('commission_wb', None), card_data.get('discount', None),
+                         card_data.get('height', None), card_data.get('length', None),
+                         card_data.get('logistic_from_wb_wh_to_opp', None), card_data.get('photo_link', None), card_data.get('price', None),
+                         card_data.get('subject_name', None), card_data.get('width', None),
+                         current_time)
+                    )
+                except KeyError as e:
+                    print("[ERROR] -func actualize_card_data_in_db", article, e)
+        async with Database() as connection:
+            async with connection.transaction():
+                card_data_db = CardData(db=connection)
+                article = ArticleTable(db=connection)
+                await article.update_article_data(data=to_update_article)
+                await card_data_db.update_card_data(data=to_update_card_data)
+        # pprint(add_in_db_result)
+        # print(len(add_in_db_result))
+        # print(len(to_update_card_data))
+        # print(len(to_update_article))
+        print(datetime.datetime.today() - time_start)
+
     async def actualize_net_profit_and_orders_revenues_data(self):
         accurate_npd_service = AccurateNetProfitDataService()
         orders_revenues = OrdersRevenuesService()
@@ -38,7 +92,7 @@ class Service:
         )
         current_time = datetime.datetime.now().time()
         np_column_name = "Чистая прибыль 1ед."
-        articles_net_profits_data_by_account = gs_service_main.create_lk_articles_dict(np_column_name=np_column_name) # смотрим текущее чп по артикулам
+        articles_net_profits_data_by_account = gs_service_main.create_lk_articles_dict(np_column_name=np_column_name)  # смотрим текущее чп по артикулам
         articles_net_profits_data = {k: v for inner_dict in articles_net_profits_data_by_account.values() for k, v in inner_dict.items()}
         funnel_per_day = {}
         for days_ago in range(1):
@@ -176,14 +230,14 @@ class Service:
     async def get_actually_data_by_account(self, account, token, articles):
         """Получение данных по кабинету:
               article_id, account, length, width, height, barcode, local_vendor_code, vendor_code,
-              skus, photo, logistic_from_wb_wh_to_opp, commission_wb, price, discount, subject_name,
+              skus, photo_link, logistic_from_wb_wh_to_opp, commission_wb, price, discount, subject_name,
         """
         wb_api_content = ListOfCardsContent(token=token)
         wb_api_price_and_discount = ListOfGoodsPricesAndDiscounts(token=token)
         commission_traffics = CommissionTariffs(token=token)
 
-        print("Просмотр")
         task1 = wb_api_content.get_list_of_cards_async(nm_ids_list=articles, limit=100, account=account)
+        # task1 = wb_api_content.get_all_list_of_cards_async(account=account) # получение всех карточек
         task2 = wb_api_price_and_discount.get_log_for_nm_ids_async(filter_nm_ids=articles)
         task3 = commission_traffics.get_tariffs_box_from_marketplace_async()
 
@@ -204,7 +258,6 @@ class Service:
                     width=int(data['width']), )
                 # добавляем результат вычислений в итоговые данные
                 data["logistic_from_wb_wh_to_opp"] = result_log_value
-
             else:
                 print(article, data)
         # получение комиссии WB
@@ -214,7 +267,6 @@ class Service:
                 for sc in subject_commissions.items():
                     if "subject_name" in card and sc[0] == card["subject_name"]:
                         card["commission_wb"] = sc[1]
-
         return merge_json_data
 
 
@@ -311,36 +363,6 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
         barcodes_quantity_result.extend(bqs_result)
 
     return {account: barcodes_quantity_result}
-
-
-async def test():
-    time_start = datetime.datetime.today()
-    """Выгрузка с АПИ данные карточек по всем кабинетам"""
-    account_articles = PCGoogleSheet(
-        spreadsheet=Setting().UNIT_SPREADSHEET,
-        sheet=Setting().UNIT_SHEET,
-        creds_json=Setting().CREEDS_FILE_NAME
-    ).create_lk_articles_list()
-    tasks = []
-    for account, nm_ids in account_articles.items():
-        tokens = await get_wb_tokens()
-        token = tokens[account.capitalize()]
-        service = Service()
-        task = asyncio.create_task(service.get_actually_data_by_account(
-            token=token,
-            account=account,
-            articles=nm_ids
-        ))
-        tasks.append(task)
-
-    together_results = await asyncio.gather(*tasks)
-    add_in_db_result = {}
-
-    for res in together_results:
-        add_in_db_result.update(res)
-    pprint(add_in_db_result)
-    print(len(add_in_db_result))
-    print(datetime.datetime.today() - time_start)
 
 
 async def test2():
@@ -440,7 +462,4 @@ async def test123():
 async def test1234():
     service = Service()
     await service.actualize_net_profit_and_orders_revenues_data()
-#
-#
-# asyncio.run(test1234())
-# asyncio.run(test1234())
+
