@@ -28,53 +28,6 @@ class ListOfGoodsPricesAndDiscounts:
             'Content-Type': 'application/json'
         }
 
-    def get_log_for_nm_ids(self, filter_nm_ids, eng_json_data: bool = False) -> json:
-        """Получение цен и скидок по совпадению с nmID"""
-        url = self.url.format("filter")
-        nm_ids = [*filter_nm_ids]
-        nm_ids_list = {}
-        print("попали в функцию get_log_for_nm_ids")
-        print(filter_nm_ids)
-        offset = 0
-        limit = 1000
-        while True:
-            params = {
-                "limit": limit,
-                "offset": offset,
-            }
-            response = requests.get(url, headers=self.headers, params=params)
-            if "data" not in response.json() or response.status_code > 400:
-                for i in range(1, 10):
-                    try:
-                        response = requests.get(url, headers=self.headers, params=params)
-                        if "data" in response.json():
-                            break
-                    except Exception as e:
-                        time.sleep(30)
-                        print(e)
-                        print(f"Ошибка на просмотре цены и скидки по артикулам. Попытка {i}")
-
-            try:
-                for card in response.json()["data"]["listGoods"]:
-                    if card["nmID"] in nm_ids:
-                        if eng_json_data is False:
-                            nm_ids_list[card["nmID"]] = {
-                                "Цена на WB без скидки": card["sizes"][0]["price"],
-                                "Скидка %": card["discount"]
-                            }
-                        nm_ids.remove(card["nmID"])
-            except Exception as e:
-                print(e)
-                break
-
-            if len(nm_ids) == 0:
-                break
-            else:
-                offset += limit
-        print("НЕВАЛИДНЫЕ АРТИКУЛЫ get_log_for_nm_ids")
-        pprint(nm_ids)
-        return nm_ids_list
-
     async def get_log_for_nm_ids_async(self, filter_nm_ids, account=None) -> dict:
         """Получение цен и скидок по совпадению с nmID"""
         url = self.url.format("filter")
@@ -132,7 +85,7 @@ class ListOfGoodsPricesAndDiscounts:
             print(f"в запросе просмотра цен есть невалидные артикулы -> {account}:", nm_ids)
         return nm_ids_list
 
-    async def get_all_log_for_nm_ids_async(self,  account=None) -> dict:
+    async def get_all_log_for_nm_ids_async(self, account=None) -> dict:
         """Получение цен и скидок по совпадению с nmID"""
         url = self.url.format("filter")
         nm_ids_list = {}
@@ -153,10 +106,10 @@ class ListOfGoodsPricesAndDiscounts:
                             if "data" in response_result:
                                 if response_result['data'] is not None:
                                     for card in response_result["data"]["listGoods"]:
-                                            nm_ids_list[card["nmID"]] = {
-                                                "price": card["sizes"][0]["price"],
-                                                "discount": card["discount"]
-                                            }
+                                        nm_ids_list[card["nmID"]] = {
+                                            "price": card["sizes"][0]["price"],
+                                            "discount": card["discount"]
+                                        }
                                     break
                                 else:
                                     break

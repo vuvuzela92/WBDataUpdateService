@@ -12,7 +12,7 @@ from settings import get_wb_tokens, Setting
 
 class OrdersRevenuesService:
 
-    async def get_all_account_orders_revenues_data_by_day(self,  yesterday_begin_date, yesterday_end_date):
+    async def get_all_account_orders_revenues_data_by_day(self, yesterday_begin_date, yesterday_end_date):
         api_tokens = await get_wb_tokens()
         article_service = ArticleService()
         nm_ids_by_account = await article_service.get_articles_by_account()
@@ -67,7 +67,7 @@ class OrdersRevenuesService:
         api_tokens = await get_wb_tokens()
         calculations_from_orders = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ORDERS_SHEET,
                                                  spreadsheet=Setting().SPREADSHEET)
-        # получение чп с листа MAIN и расчет от заказов
+        # получение чп с листа Расчет от заказов (auto)
         net_profit_calc_from_orders = calculations_from_orders.create_lk_articles_dict()
         current_time = datetime.datetime.now().time()  # время для ЧП
 
@@ -110,8 +110,6 @@ class OrdersRevenuesService:
                 psql_data_update=psql_data_update,
                 db=connection
             )
-
-
 
     # async def actualize_orders_revenues_db(self):
     #     api_tokens = await get_wb_tokens()
