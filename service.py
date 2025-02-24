@@ -8,6 +8,7 @@ from DATABASE.postgresql.repositories.card_data import CardData
 from SERVICE.accurate_net_profit_data import AccurateNetProfitDataService
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.article import ArticleService
+from SERVICE.card_data import CardDataService
 from SERVICE.net_profit_from_sales import NetProfitFromSalesService
 from SERVICE.orders_revenues import OrdersRevenuesService
 from SERVICE.sales import SalesService
@@ -29,6 +30,27 @@ from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 
 
 class Service:
+
+    async def update_price_discount_data(self):
+        card_data_service = CardDataService()
+        price_discount_data_to_update = await card_data_service.get_price_discount_data()
+        pprint(price_discount_data_to_update)
+
+        gs_connect_orders_table = PCGoogleSheet(
+            spreadsheet=Setting().SPREADSHEET,
+            sheet=Setting().ORDERS_SHEET,
+            creds_json=Setting().CREEDS_FILE_NAME
+        )
+
+        gs_connect_sales_table = PCGoogleSheet(
+            spreadsheet=Setting().SPREADSHEET,
+            sheet=Setting().SHEET,
+            creds_json=Setting().CREEDS_FILE_NAME
+        )
+        print("Актуализация данных по цена в таблицах Условного расчета")
+        await gs_connect_orders_table.update_revenue_rows(data_json=price_discount_data_to_update)
+        await gs_connect_sales_table.update_revenue_rows(data_json=price_discount_data_to_update)
+        print("Успешно")
 
     async def actualize_card_data_in_db(self):
         """Обновление состояния данных карточек по всем кабинетам"""
@@ -457,9 +479,4 @@ async def test123():
         creds_json=Setting().CREEDS_FILE_NAME
     )
     await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
-
-
-async def test1234():
-    service = Service()
-    await service.actualize_net_profit_and_orders_revenues_data()
 

@@ -30,6 +30,7 @@ def retry_on_quota_exceeded(max_retries=10, delay=60):
 
     return decorator
 
+
 def retry_on_quota_exceeded_async(max_retries=10, delay=60):
     def decorator(func):
         async def async_wrapper(*args, **kwargs):
@@ -43,8 +44,11 @@ def retry_on_quota_exceeded_async(max_retries=10, delay=60):
                     await asyncio.sleep(delay)
                     retries += 1
             raise Exception("Не удалось выполнить операцию после нескольких попыток.")
+
         return async_wrapper
+
     return decorator
+
 
 class PCGoogleSheet:
     def __init__(self, spreadsheet: str, sheet: str, creds_json='creds.json'):
@@ -96,7 +100,7 @@ class PCGoogleSheet:
             if pd.isna(article) or article == "":
                 continue
             if str(profit).lstrip('-').isdigit() is False:
-                print("невалидное значение ЧП:",article,profit, [profit], type(profit))
+                print("невалидное значение ЧП:", article, profit, [profit], type(profit))
                 continue
             if lk.upper() not in lk_articles_dict:
                 lk_articles_dict[lk.upper()] = {}
@@ -140,29 +144,21 @@ class PCGoogleSheet:
         df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
 
         # Сохраняем формулы из столбцов, которые не попадают в диапазон смещения
-        # formulas_to_preserve = df_formulas.iloc[:, 48:].values
         formulas_to_preserve = df_formulas.iloc[:, 59:].values
 
         # Смещение заголовков и содержимого столбцов
-        # header_values = df_values.columns[18:48].tolist()  # Индексы столбцов
         header_values = df_values.columns[29:59].tolist()  # Индексы столбцов
         shifted_header_values = header_values[:29]
         shifted_header_values.insert(0, day)
         # # Обновление заголовков
-        # df_values.columns = df_values.columns[:18].tolist() + shifted_header_values + df_values.columns[48:].tolist()
         df_values.columns = df_values.columns[:29].tolist() + shifted_header_values + df_values.columns[59:].tolist()
 
         df_formulas.columns = df_values.columns  # Обновляем заголовки в формулах
         # # Смещение содержимого столбцов
-        # df_values.iloc[:, 19:48] = df_values.iloc[:, 18:47].values
-        # df_values.iloc[:, 18] = ""  # Очистка первого столбца
         df_values.iloc[:, 30:59] = df_values.iloc[:, 29:58].values
         df_values.iloc[:, 29] = ""  # Очистка первого столбца
-        #
+
         # # Восстанавливаем формулы в столбцах, которые не попадают в диапазон смещения
-        # df_formulas.iloc[:, 19:48] = df_formulas.iloc[:, 18:47].values
-        # df_formulas.iloc[:, 18] = ""  # Очистка первого столбца
-        # df_formulas.iloc[:, 48:] = formulas_to_preserve
         df_formulas.iloc[:, 30:59] = df_formulas.iloc[:, 29:58].values
         df_formulas.iloc[:, 29] = ""  # Очистка первого столбца
         df_formulas.iloc[:, 59:] = formulas_to_preserve
@@ -304,7 +300,7 @@ class PCGoogleSheet:
         # self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
 
     @retry_on_quota_exceeded_async()
-    async def update_revenue_rows(self, data_json):
+    async def update_revenue_rows(self, data_json, table_id="Артикул"):
         data = self.sheet.get_all_records(expected_headers=[])
         df = pd.DataFrame(data)
 
@@ -316,7 +312,7 @@ class PCGoogleSheet:
 
         # Обновите данные в основном DataFrame на основе "Артикул"
         for index, row in json_df.iterrows():
-            matching_rows = df[df["Артикул"] == index].index
+            matching_rows = df[df[table_id] == index].index
             for idx in matching_rows:
                 for column in row.index:
                     if column in df.columns and (pd.isna(df.at[idx, column]) or df.at[idx, column] == ""):
@@ -326,7 +322,7 @@ class PCGoogleSheet:
         updates = []
         headers = df.columns.tolist()
         for index, row in json_df.iterrows():
-            matching_rows = df[df["Артикул"] == index].index
+            matching_rows = df[df[table_id] == index].index
             for idx in matching_rows:
                 row_number = idx + 2  # +2 потому что индексация в Google Таблицах начинается с 1, а первая строка - заголовки
                 for column in row.index:
@@ -336,7 +332,7 @@ class PCGoogleSheet:
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
         self.sheet.batch_update(updates)
-        print("Актуализированы данные по дням в листе")
+        print(f"Актуализированы данные по '{table_id}'")
 
     async def get_cost_price_by_articles(self):
         data = self.sheet.get_all_records()
@@ -542,7 +538,6 @@ class PCGoogleSheet:
     #
     #     # Обновление листа, начиная со второй строки (пропустите заголовки)
     #     self.sheet.update('A2', updated_data)
-
 
     # async def test_update(self, data_to_update, header_id='id'):
     #     """Метод добавления данных по заданному заголовку, не затрагивая данные слева от него."""

@@ -22,6 +22,12 @@ from utils import net_profit_calculation
 scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
 
 
+@scheduler.scheduled_job(IntervalTrigger(minutes=20), coalesce=True)
+async def actualize_price_discount_data():
+    service = Service()
+    await service.update_price_discount_data()
+
+
 @scheduler.scheduled_job(IntervalTrigger(minutes=5), coalesce=True)
 async def actualize_net_profit_orders_revenue_current_day():
     """Актуализация в бд данных по чистой прибыли и воронке продаж"""
