@@ -15,6 +15,7 @@ class CardData:
         discount
         price
         subject_name
+        rating
     """
 
     def __init__(self, db):
@@ -43,5 +44,14 @@ class CardData:
             subject_name = EXCLUDED.subject_name,
             width = EXCLUDED.width,
             last_update_time = EXCLUDED.last_update_time;                   
+        """
+        await self.db.executemany(query, data)
+
+    async def update_rating(self, data):
+        query = """
+        INSERT INTO card_data (article_id, rating)
+        VALUES ($1, $2)
+        ON CONFLICT (article_id) DO UPDATE 
+        SET rating = EXCLUDED.rating;
         """
         await self.db.executemany(query, data)

@@ -29,8 +29,10 @@ class Setting:
     ASSEMBLY_TASK_SHEET: str = os.getenv("ASSEMBLY_TASK_SHEET")
     PC_NEW_SPREADSHEET2: str = os.getenv("PC_NEW_SPREADSHEET2")
     UNIT_ORDERS_COUNT_SHEET: str = os.getenv("UNIT_ORDERS_COUNT_SHEET")
-    URL_RATING: str = 'https://card.wb.ru/cards/v2/detail?appType=1&curr=rub&dest=-1257786&spp=30&ab_testing=false&lang=ru&nm='
-    BATCH_SIZE: int = 1000
+    RATING_URL: str = os.getenv("RATING_URL")
+    RATING_BATCH_SIZE: int = int(os.getenv("RATING_BATCH_SIZE"))
+    RATING_SHEET: str = os.getenv("RATING_SHEET")
+    RATING_SPREADSHEET: str = os.getenv("RATING_SPREADSHEET")
 
 
 class DBConfig:

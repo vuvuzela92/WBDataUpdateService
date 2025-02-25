@@ -1,6 +1,3 @@
-import asyncpg
-
-
 class ArticleTable:
     """Таблица article"""
 
@@ -86,3 +83,9 @@ class ArticleTable:
         );
         """
         await self.db.executemany(query, data)
+
+    async def get_articles(self):
+        query = """
+        Select nm_id from article
+        """
+        return await self.db.fetch(query)

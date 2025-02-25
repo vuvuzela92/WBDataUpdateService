@@ -12,6 +12,7 @@ from SERVICE.sales import SalesService
 from SERVICE.orders_revenues import OrdersRevenuesService
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.net_profit_from_sales import NetProfitFromSalesService
+from SERVICE.product_rating import UpdateRating
 from service import Service
 
 from settings import Setting
@@ -153,6 +154,17 @@ async def actualize_group_data_by_assembly_task():
     except Exception as e:
         print(e)
         print("Ошибка актуализации данных по сборочным заданиям")
+
+
+@scheduler.scheduled_job(IntervalTrigger(minutes=1), coalesce=True)
+async def actualize_product_rating_articles():
+    current_datetime = datetime.datetime.today()
+    print(f"[INFO {current_datetime}] Актуализация данных по рейтингу товаров в БД")
+    update_rating = UpdateRating()
+    async with Database() as connection:
+        await update_rating.main(connection)
+    end_time = datetime.datetime.today() - current_datetime
+    print(f"[INFO] Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
 
 
 # Запуск асинхронного планировщика
