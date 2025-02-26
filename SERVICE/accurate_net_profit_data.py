@@ -1,10 +1,10 @@
 import asyncio
 import datetime
-from pprint import pprint
 
 from DATABASE.database import Database
 from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
 from utils import exclude_articles
+from logger import app_logger as logger
 
 
 class AccurateNetProfitDataService:
@@ -13,33 +13,33 @@ class AccurateNetProfitDataService:
         async with Database() as connection:
             accurate_net_profit_table = AccurateNetProfitTable(db=connection)
 
-            print("Смотрим данные в psql_data_update")
+            logger.info("Смотрим данные в psql_data_update")
             for date, psql_data in psql_data_update.items():
                 # todo отфильтровать данные из psql_data для актуализации данных в чп
                 filter_psql_data = exclude_articles(alpha_articles_data=nm_ids_table_data, betta_articles_data=psql_data)
                 nm_ids_list = list(filter_psql_data.keys())
-                print("Запрос по новым артикулам")
+                logger.info("Запрос по новым артикулам")
                 psql_new_nm_ids = await accurate_net_profit_table.check_nm_ids(nm_ids=nm_ids_list, account=None,
                                                                                date=date)
-                print("новые артикулы которых нет в таблице accurate_net_profit_data:", psql_new_nm_ids)
+                logger.info(f"новые артикулы которых нет в таблице accurate_net_profit_data: {psql_new_nm_ids}")
                 if psql_new_nm_ids:  # добавляем новые артикулы в бд psql
                     # если новых артикулов нет в таблице net_profit, то будут добавлены
                     await accurate_net_profit_table.add_new_article_net_profit_data(time=net_profit_time,
                                                                                     data=filter_psql_data,
                                                                                     nm_ids_net_profit=nm_ids_table_data,
                                                                                     new_nm_ids=psql_new_nm_ids)
-                    print("артикулы в бд таблицы accurate_net_profit_table актуализированы")
+                    logger.info("артикулы в бд таблицы accurate_net_profit_table актуализированы")
 
                 # актуализируем информацию по полученному с таблицы чп по артикулам
                 await accurate_net_profit_table.update_net_profit_data(time=net_profit_time,
                                                                        response_data=filter_psql_data,
                                                                        nm_ids_table_data=nm_ids_table_data,
                                                                        date=date)
-                print("актуализированы данные в бд таблицы accurate_net_profit_data")
+                logger.info("актуализированы данные в бд таблицы accurate_net_profit_data")
 
-                print("[INFO] Актуализация данных в бд с таблицы accurate_net_profit_data")
+                logger.info("Актуализация данных в бд с таблицы accurate_net_profit_data")
                 await accurate_net_profit_table.get_net_profit_by_date(date=date)
-                print("Успешно")
+                logger.info("Успешно")
                 # formatted_result = {}
                 # for record in result_som_net_profit_data:
                 #     article_id = record['article_id']
@@ -88,12 +88,12 @@ class AccurateNetProfitDataService:
                     # смотрим есть ли разница в цифрах заказов
                     if max(orders_resp, orders_db) != min(orders_resp, orders_db):
                         if orders_db > orders_resp and orders_resp != 0:
-                            print("orders_db > orders_resp")
-                            print(article_db, orders_db, orders_resp)
+                            logger.info("orders_db > orders_resp")
+                            logger.info(article_db, orders_db, orders_resp)
                             data_to_edit_net_profit['reduce'][article_db] = orders_db - orders_resp
                         if orders_resp > orders_db:
-                            print("orders_resp > orders_db")
-                            print(article_db, orders_resp, orders_db)
+                            logger.info("orders_resp > orders_db")
+                            logger.info(article_db, orders_resp, orders_db)
                             data_to_edit_net_profit['add'][article_db] = orders_resp - orders_db
                         if orders_resp == 0:
                             data_to_edit_net_profit['reset'][article_db] = 0
@@ -115,8 +115,8 @@ class AccurateNetProfitDataService:
                         'orders': orders
                     }
 
-                pprint(data_to_edit_net_profit)
-                pprint(to_edit_orders_dict)
+                logger.info(data_to_edit_net_profit)
+                logger.info(to_edit_orders_dict)
                 data_to_update = []  # список с id конкретной строки из таблицы и числом на изменение orders [(id, new_orders)...]
                 for reaction, edit_data in data_to_edit_net_profit.items():
                     for article, edit_num in edit_data.items():
@@ -164,6 +164,6 @@ class AccurateNetProfitDataService:
                                 data_to_update.append(
                                     (table_string_id, 0))
 
-                pprint(data_to_update)
+                logger.info(data_to_update)
                 await accurate_net_profit_data.update_data_by_id(update_data=data_to_update)
-                print("Данные в бд по заказам в таблице accurate_net_profit_data обновлены")
+                logger.info("Данные в бд по заказам в таблице accurate_net_profit_data обновлены")

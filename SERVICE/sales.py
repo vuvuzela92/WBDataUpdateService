@@ -6,6 +6,7 @@ from DATABASE.database import Database
 from DATABASE.postgresql.repositories.sales_data import SalesTable
 from googlesheet import PCGoogleSheet
 from settings import get_wb_tokens, Setting
+from logger import app_logger as logger
 
 
 class SalesService:
@@ -77,7 +78,7 @@ async def actualize_data_in_db():
         day = yesterday + datetime.timedelta(days=i)
         async with Database() as connection:
             yesterday_format_from_resp = day.strftime(format="%Y-%m-%d")
-            print(yesterday_format_from_resp)
+            logger.info(yesterday_format_from_resp)
             result_db = await sales_service.get_sales_data_by_db(db=connection, day=yesterday_format_from_resp)
 
             for article, data in result_db.items():

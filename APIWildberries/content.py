@@ -1,7 +1,6 @@
 import asyncio
 import json
 import time
-from pprint import pprint
 
 import aiohttp
 from aiohttp import ClientSession
@@ -9,6 +8,7 @@ from aiohttp import ClientSession
 from settings import get_wb_tokens
 from utils import add_data_for_nm_ids, add_data_from_warehouse, process_local_vendor_code
 import requests
+from logger import app_logger as logger
 
 
 class Content:
@@ -54,14 +54,14 @@ class ListOfCardsContent:
                 for i in range(10):
                     response = requests.post(url, headers=self.headers, json=json_obj)
                     if response.status_code >= 400:
-                        print("[ERROR]", response.status_code, f"попытка {i}")
-                        print("ожидание 1 минута")
+                        logger.info(f"попытка {i} ответ {response.status_code}")
+                        logger.info("ожидание 1 минута")
                         time.sleep(60)
                     else:
                         break
             except Exception as e:
                 time.sleep(60)
-                print(e)
+                logger.exception(e)
                 continue
             request_wb = response.json()
             for card in request_wb["cards"]:
@@ -106,7 +106,7 @@ class ListOfCardsContent:
                     break
 
             if request_wb["cursor"]["total"] < limit or len(nm_ids_list_for_edit) == 0:
-                print("total: ", request_wb["cursor"]["total"])
+                logger.info(f'total: {request_wb["cursor"]["total"]}')
                 break
 
             else:
@@ -121,12 +121,12 @@ class ListOfCardsContent:
         if add_data_in_db is True:
             add_data_for_nm_ids(nm_ids_data_for_database)
             add_data_from_warehouse(data_for_warehouse)
-        print("get_list_of_cards")
-        # pprint(card_result_for_match)
+        logger.info("get_list_of_cards")
+        # plogger.info(card_result_for_match)
         if len(nm_ids_list_for_edit) > 0:
-            print("if len(nm_ids_list_for_edit) > 0:")
+            logger.info("if len(nm_ids_list_for_edit) > 0:")
             if only_edits_data is False:
-                print("if only_edits_data is False:")
+                logger.info("if only_edits_data is False:")
                 for nm_id in nm_ids_list_for_edit:
                     card_result_for_match[nm_id] = {
                         "Артикул": nm_id,
@@ -202,12 +202,12 @@ class ListOfCardsContent:
                     # что бы прервать range
                     break
                 except aiohttp.ClientError as e:
-                    print(e, "time sleep 63 sec")
+                    logger.exception(f"Exception {e} sleep 63 sec")
                     await asyncio.sleep(63)
                     continue
 
             if total < limit or len(nm_ids_list_for_edit) == 0:
-                print(account, "total:", total)
+                logger.info(f"account: {account} total: {total}")
                 break
             else:
                 update_data = {
@@ -215,9 +215,9 @@ class ListOfCardsContent:
                     "nmID": cursor_nm_id
                 }
                 json_obj["settings"]["cursor"].update(update_data)
-        print(account, len(card_result_for_match))
-        print("Невалидные артикулы в запросе:")
-        print(nm_ids_list_for_edit)
+        logger.info(f"account: {account} len(card_result_for_match): {len(card_result_for_match)}")
+        logger.info("Невалидные артикулы в запросе:")
+        logger.info(nm_ids_list_for_edit)
         return card_result_for_match
 
     async def get_all_list_of_cards_async(self, limit: int = 100,
@@ -273,12 +273,12 @@ class ListOfCardsContent:
                     # что бы прервать range
                     break
                 except aiohttp.ClientError as e:
-                    print(e, "time sleep 63 sec")
+                    logger.exception(f"Exception {e} sleep 63 sec")
                     await asyncio.sleep(63)
                     continue
 
             if total < limit:
-                print(account, "total:", total)
+                logger.info(f"account: {account} total: {total}")
                 break
             else:
                 update_data = {
@@ -286,5 +286,5 @@ class ListOfCardsContent:
                     "nmID": cursor_nm_id
                 }
                 json_obj["settings"]["cursor"].update(update_data)
-        print(account, len(card_result_for_match))
+        logger.info(f"account: {account} ,len(card_result_for_match): {len(card_result_for_match)}")
         return card_result_for_match

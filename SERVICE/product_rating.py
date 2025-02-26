@@ -5,9 +5,7 @@ import asyncio
 from settings import settings
 from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.card_data import CardData
-from logger import get_logger
-
-logger = get_logger()
+from logger import app_logger as logger
 
 
 class UpdateRating:

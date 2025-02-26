@@ -1,5 +1,4 @@
 import datetime
-from pprint import pprint
 import asyncio
 
 from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
@@ -28,13 +27,15 @@ from DATABASE.database import Database
 from DATABASE.postgresql.repositories.net_profit_from_sales import NetProfitFromSalesTable
 from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 
+from logger import app_logger as logger
+
 
 class Service:
 
     async def update_price_discount_data(self):
         card_data_service = CardDataService()
         price_discount_data_to_update = await card_data_service.get_price_discount_data()
-        pprint(price_discount_data_to_update)
+        logger.info(price_discount_data_to_update)
 
         gs_connect_orders_table = PCGoogleSheet(
             spreadsheet=Setting().SPREADSHEET,
@@ -47,14 +48,14 @@ class Service:
             sheet=Setting().SHEET,
             creds_json=Setting().CREEDS_FILE_NAME
         )
-        print("Актуализация данных по цена в таблицах Условного расчета")
+        logger.info("Актуализация данных по цена в таблицах Условного расчета")
         await gs_connect_orders_table.update_revenue_rows(data_json=price_discount_data_to_update)
         await gs_connect_sales_table.update_revenue_rows(data_json=price_discount_data_to_update)
-        print("Успешно")
+        logger.info("Актуализация данных по цена в таблицах Условного расчета завершена")
 
     async def actualize_card_data_in_db(self):
         """Обновление состояния данных карточек по всем кабинетам"""
-        print("Обновление состояния данных карточек по всем кабинетам в бд")
+        logger.info("Обновление состояния данных карточек по всем кабинетам в бд")
         time_start = datetime.datetime.today()
         account_articles = PCGoogleSheet(
             spreadsheet=Setting().UNIT_SPREADSHEET,
@@ -84,14 +85,16 @@ class Service:
                         (article, card_data['account'], card_data['local_vendor_code'], card_data['vendor_code'])
                     )
                     to_update_card_data.append(
-                        (article, card_data.get('barcode', None), card_data.get('commission_wb', None), card_data.get('discount', None),
+                        (article, card_data.get('barcode', None), card_data.get('commission_wb', None),
+                         card_data.get('discount', None),
                          card_data.get('height', None), card_data.get('length', None),
-                         card_data.get('logistic_from_wb_wh_to_opp', None), card_data.get('photo_link', None), card_data.get('price', None),
+                         card_data.get('logistic_from_wb_wh_to_opp', None), card_data.get('photo_link', None),
+                         card_data.get('price', None),
                          card_data.get('subject_name', None), card_data.get('width', None),
                          current_time)
                     )
                 except KeyError as e:
-                    print("[ERROR] -func actualize_card_data_in_db", article, e)
+                    logger.exception(f"Error in -func actualize_card_data_in_db {article} {e}")
         async with Database() as connection:
             async with connection.transaction():
                 card_data_db = CardData(db=connection)
@@ -102,7 +105,9 @@ class Service:
         # print(len(add_in_db_result))
         # print(len(to_update_card_data))
         # print(len(to_update_article))
-        print(datetime.datetime.today() - time_start)
+        logger.info(
+            f"Обновление состояния данных карточек по всем кабинетам в бд завершено."
+            f" Время выполнения: {datetime.datetime.today() - time_start}")
 
     async def actualize_net_profit_and_orders_revenues_data(self):
         accurate_npd_service = AccurateNetProfitDataService()
@@ -114,18 +119,22 @@ class Service:
         )
         current_time = datetime.datetime.now().time()
         np_column_name = "Чистая прибыль 1ед."
-        articles_net_profits_data_by_account = gs_service_main.create_lk_articles_dict(np_column_name=np_column_name)  # смотрим текущее чп по артикулам
-        articles_net_profits_data = {k: v for inner_dict in articles_net_profits_data_by_account.values() for k, v in inner_dict.items()}
+        articles_net_profits_data_by_account = gs_service_main.create_lk_articles_dict(
+            np_column_name=np_column_name)  # смотрим текущее чп по артикулам
+        articles_net_profits_data = {k: v for inner_dict in articles_net_profits_data_by_account.values() for k, v in
+                                     inner_dict.items()}
         funnel_per_day = {}
         for days_ago in range(1):
             date_datetime, yesterday_begin_date, yesterday_end_date = get_dates_by_num(days_ago=days_ago)
-            ready_orders_revenues_data = await orders_revenues.get_all_account_orders_revenues_data_by_day(yesterday_begin_date=yesterday_begin_date,
-                                                                                                           yesterday_end_date=yesterday_end_date)
+            ready_orders_revenues_data = await orders_revenues.get_all_account_orders_revenues_data_by_day(
+                yesterday_begin_date=yesterday_begin_date,
+                yesterday_end_date=yesterday_end_date)
             funnel_per_day[str(date_datetime.date())] = ready_orders_revenues_data
             async with Database() as connection:
                 # актуализация данных по выручке и количеству заказов
-                print("Обновляем данные по воронке продаж в бд orders_revenues таблице")
-                await orders_revenues.update_orders_revenues_data_in_db(orders_revenue_data=ready_orders_revenues_data, db=connection)
+                logger.info("Обновляем данные по воронке продаж в бд orders_revenues таблице")
+                await orders_revenues.update_orders_revenues_data_in_db(orders_revenue_data=ready_orders_revenues_data,
+                                                                        db=connection)
         await accurate_npd_service.add_data_in_db_psql(net_profit_time=current_time, psql_data_update=funnel_per_day,
                                                        nm_ids_table_data=articles_net_profits_data)
 
@@ -142,16 +151,18 @@ class Service:
         # Форматируем даты в нужный формат
         yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
         yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
-        print(yesterday_begin_date)
-        print(yesterday_end_date)
-        print(start_of_yesterday.date())
+        #TODO Уточнить по поводу логирования дат
+        logger.info(yesterday_begin_date)
+        logger.info(yesterday_end_date)
+        logger.info(start_of_yesterday.date())
         tasks = []
         orders_revenues = OrdersRevenuesService()
         for account, token in api_tokens.items():
-            print(account.capitalize())
+            logger.info(account.capitalize())
             nm_ids = nm_ids_by_account[account.upper()]
             task = asyncio.create_task(
-                orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token, begin_date=yesterday_begin_date,
+                orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token,
+                                                               begin_date=yesterday_begin_date,
                                                                end_date=yesterday_end_date))
             tasks.append(task)
         together_result = await asyncio.gather(*tasks)
@@ -163,9 +174,10 @@ class Service:
 
         accurate_npd = AccurateNetProfitDataService()
         # актуализация данных в бд таблицы accurate_net_profit_data столбец orders
-        await accurate_npd.actualize_net_profit_data_in_db(date=str(start_of_yesterday.date()), orders_by_article=ready_orders_revenues_data)
+        await accurate_npd.actualize_net_profit_data_in_db(date=str(start_of_yesterday.date()),
+                                                           orders_by_article=ready_orders_revenues_data)
         # pprint(ready_orders_revenues_data)
-        print(len(ready_orders_revenues_data))
+        logger.info(len(ready_orders_revenues_data))
         formated_date_revenue_header = datetime.datetime.strftime(start_of_yesterday.date(), "%d-%m-%Y")
         formated_date_order_header = datetime.datetime.strftime(start_of_yesterday.date(), "%d.%m")
         read_data_to_update_gsheet_unit = {
@@ -173,9 +185,11 @@ class Service:
         }
         async with Database() as connection:
             # актуализация данных по выручке и количеству заказов
-            await orders_revenues.update_orders_revenues_data_in_db(orders_revenue_data=ready_orders_revenues_data, db=connection)
+            await orders_revenues.update_orders_revenues_data_in_db(orders_revenue_data=ready_orders_revenues_data,
+                                                                    db=connection)
             # получение чистой прибыли по артикулу в виде словаря за конкретный день
-            snp_by_article_dict = await accurate_npd.get_sum_net_profit_by_date(date=start_of_yesterday.date(), connection=connection)
+            snp_by_article_dict = await accurate_npd.get_sum_net_profit_by_date(date=start_of_yesterday.date(),
+                                                                                connection=connection)
             for article, date_snp_data in snp_by_article_dict.items():
                 funnel_data_by_article = ready_orders_revenues_data.get(article, None)
                 # данными по сумме ЧП и заголовок дня для Unit'ки
@@ -186,7 +200,8 @@ class Service:
                         {formated_date_revenue_header: funnel_data_by_article['orders_sum_rub']}
                     )
                     # данными по заказам за заголовок дня для листа "Количество заказов"
-                    read_data_to_update_gsheet_unit['orders_data'][article] = {formated_date_order_header: funnel_data_by_article['orders_count']}
+                    read_data_to_update_gsheet_unit['orders_data'][article] = {
+                        formated_date_order_header: funnel_data_by_article['orders_count']}
 
         return read_data_to_update_gsheet_unit
 
@@ -209,17 +224,19 @@ class Service:
             tasks.append(task)
         results = await asyncio.gather(*tasks)
         for res in results:
-            print(res)
+            #TODO Уточнить по поводу логирования
+            logger.info(res)
 
     async def get_data_by_return_goods(self):
         api_tokens = await get_wb_tokens()
         date_to = datetime.datetime.today().date()
         date_from = date_to - datetime.timedelta(days=31)
-        print(date_to)
-        print(date_from)
+        #TODO Уточнить по поводу логирования дат
+        logger.info(date_from)
+        logger.info(date_from)
         tasks = []
         for account, token in api_tokens.items():
-            print(account)
+            logger.info(account)
             analytics = AnalyticsNMReport(token=token)
             task = asyncio.create_task(analytics.get_return_goods_data(date_from=str(date_from), date_to=str(date_to)))
             tasks.append(task)
@@ -229,15 +246,16 @@ class Service:
         all_count_data = []
         for results in together_result:
             # pprint(results)
-            print("Количество данны:", len(results))
+            logger.info("Количество данны:", len(results))
             for res in results['report']:
                 # pprint(res)
                 all_statuses.add(res['status'])
                 if res['status'] not in ("Выдано", "В пути в пвз"):
                     all_count_data.append(res)
-        pprint(all_count_data)
-        print(all_statuses)
-        print(len(all_count_data))
+        #TODO Уточнить по поводу логирования
+        logger.info(all_count_data)
+        logger.info(all_statuses)
+        logger.info(len(all_count_data))
 
     async def get_and_add_sopost_data(self):
         """Актуализация данных по закупочной стоимости товаров из таблицы Сопост в БД"""
@@ -281,7 +299,7 @@ class Service:
                 # добавляем результат вычислений в итоговые данные
                 data["logistic_from_wb_wh_to_opp"] = result_log_value
             else:
-                print(article, data)
+                logger.info(article, data)
         # получение комиссии WB
         subject_commissions = await commission_traffics.get_commission_on_subject_async(subject_names=subject_names)
         for card in merge_json_data.values():
@@ -393,9 +411,9 @@ async def test2():
         sheet=Setting().SHEET,
         creds_json=Setting().CREEDS_FILE_NAME
     )
-    print("попытка очистки строк")
+    logger.info("попытка очистки строк")
     await gs_connect.clean_rows_save_formulas()
-    print("очистка завершена")
+    logger.info("очистка завершена")
 
 
 # todo перенести в service
@@ -403,8 +421,9 @@ async def add_buyouts_count():
     yesterday = datetime.datetime.today().date() - datetime.timedelta(days=1)
     # 30 дней назад
     thirty_days_ag = yesterday - datetime.timedelta(days=45)
-    print(yesterday)
-    print(thirty_days_ag)
+    #TODO Уточнить по поводу логирования дат
+    logger.info(yesterday)
+    logger.info(thirty_days_ag)
     # print(yesterday)
     gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().BUYOUTS_COUNT_SHEET,
                                spreadsheet=Setting().SPREADSHEET)
@@ -417,7 +436,7 @@ async def add_buyouts_count():
                                                                                         day_end=yesterday)
 
         # pprint(test_result_db)
-        print(len(test_result_db))
+        logger.info(len(test_result_db))
         for record in test_result_db:
             nm_id = record['nm_id']
             local_vendor_code = record['local_vendor_code']
@@ -432,8 +451,8 @@ async def add_buyouts_count():
                 }
             result[nm_id][formatted_date] = count_by_sales
 
-    pprint(result)
-    print(len(result))
+    logger.info(result)
+    logger.info(len(result))
     #     buyouts_count_result = await net_profit_from_sales.get_buyouts_count_by_day(yesterday)
     #     for record in buyouts_count_result:
     #         nm_id = record['nm_id']
@@ -454,7 +473,7 @@ async def add_buyouts_count():
     #     print(f"Нет текущего дня {yesterday} в листах. Сервис сместит данные по дням")
 
     await gs_connect.add_data_to_count_list(dict_data=result)
-    print("Данные по выкупам обновлены в таблице")
+    logger.info("Данные по выкупам обновлены в таблице")
 
     # todo проверка вчерашней даты page'в таблице
 
@@ -464,7 +483,7 @@ async def test123():
     # Актуализируем данные в бд по заказам и выручке в таблицах с чп и воронке продаж. Собираем данные для актуализации их в гугл таблицах
     result_to_update = await service.recalculations_actualize_net_profit_data_and_revenues_orders(days_ago=1)
 
-    print("Актуализируем данные по ЧП и выручке в листе MAIN")
+    logger.info("Актуализируем данные по ЧП и выручке в листе MAIN")
     gs_service_main = PCGoogleSheet(
         spreadsheet=Setting().UNIT_SPREADSHEET,
         sheet=Setting().UNIT_SHEET,
@@ -472,11 +491,10 @@ async def test123():
     )
     await gs_service_main.update_revenue_rows(result_to_update['unit_data'])
 
-    print("Актуализируем данные по заказам в листе Количество заказов")
+    logger.info("Актуализируем данные по заказам в листе Количество заказов")
     gs_service_orders = PCGoogleSheet(
         spreadsheet=Setting().UNIT_SPREADSHEET,
         sheet=Setting().UNIT_ORDERS_COUNT_SHEET,
         creds_json=Setting().CREEDS_FILE_NAME
     )
     await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
-

@@ -4,6 +4,7 @@ import time
 
 import aiohttp
 import requests
+from logger import app_logger as logger
 
 
 class Analytics:
@@ -31,12 +32,12 @@ class AnalyticsNMReport:
             try:
                 async with aiohttp.ClientSession() as session:
                     async with session.get(url=url, headers=self.headers, params=params, timeout=250) as response:
-                        print(response.status)
+                        logger.info(response.status)
                         if response.status == 200:
                             response_result = await response.json()
                             return response_result
             except (aiohttp.ClientError, aiohttp.ClientConnectionError, aiohttp.ConnectionTimeoutError) as e:
-                print(e, "sleep 63 sec")
+                logger.exception(f"Exception {e} sleep 63 sec")
                 await asyncio.sleep(63)
 
     async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None):
@@ -86,11 +87,11 @@ class AnalyticsNMReport:
                                     )
                                 is_next_page = response_result["data"]["isNextPage"]  # если True - while будет продолжен
                                 page += 1
-                                print("is_next_page", is_next_page)
-                                print("page", page)
+                                logger.info("is_next_page", is_next_page)
+                                logger.info("page", page)
                                 break
                             else:
-                                print(f"[ERROR]{account}|RESPONSE STATUS {response.status}", "повторение", i)
+                                logger.info(f"[ERROR]{account}|RESPONSE STATUS {response.status}", "повторение", i)
                                 await asyncio.sleep(63)
                 except asyncio.TimeoutError:
                     # TODO
@@ -146,16 +147,16 @@ class AnalyticsNMReport:
     #                                 orders_data_for_database[nm_id_from_data] = orders_by_dates
     #                             break
     #                         else:
-    #                             print(f"account:{account}|Превышен лимит запросов:error {response.status}",
+    #                             logger.info(f"account:{account}|Превышен лимит запросов:error {response.status}",
     #                                   "повторение", i)
     #                             await asyncio.sleep(63)
     #
     #             except aiohttp.ClientError as e:
-    #                 print(f"aiohttp.ClientError: {e}", "повторение", i)
+    #                 logger.info(f"aiohttp.ClientError: {e}", "повторение", i)
     #                 await asyncio.sleep(63)
     #
     #             except asyncio.TimeoutError:
-    #                 print(f"account:{account}|Превышен лимит запросов:error asyncio.TimeoutError",
+    #                 logger.info(f"account:{account}|Превышен лимит запросов:error asyncio.TimeoutError",
     #                       "повторение", i)
     #                 await asyncio.sleep(63)
     #
@@ -163,7 +164,7 @@ class AnalyticsNMReport:
     #     #     # добавляем в БД данные по количеству заказов за определенный день
     #     #     add_orders_data_in_database(orders_data_for_database)
     #
-    #     # pprint(for_db_all_data)
+    #     # plogger.info(for_db_all_data)
     #     return {"result_data": result_data, "all_data": for_db_all_data}
 
     # async def get_last_week_revenue(self, nm_ids, week_count):
@@ -199,7 +200,7 @@ class AnalyticsNMReport:
     #                                 })
     #                             break
     #                 except (aiohttp.ClientError, Exception) as e:
-    #                     print(e)
+    #                     logger.info(e)
     #
     #             if response_data["data"]["isNextPage"] is False:
     #                 # если нет следующей страницы, цикл должен остановиться
@@ -221,7 +222,7 @@ class AnalyticsNMReport:
 #         }
 #
 #     def create_report(self):
-#         print("create_report")
+#         logger.info("create_report")
 #         """Создает и возвращает taskId для остатков по баркодам"""
 #         result = None
 #         url = self.url
@@ -233,14 +234,14 @@ class AnalyticsNMReport:
 #                 response = requests.get(url=url, headers=self.headers, params=params)
 #                 if response.status_code == 200:
 #                     result = response.json()["data"]["taskId"]
-#                     print("taskId:",result)
+#                     logger.info("taskId:",result)
 #                     break
 #
-#                 print("create_report", response.status_code, "sleep 63 sec")
+#                 logger.info("create_report", response.status_code, "sleep 63 sec")
 #                 time.sleep(63)
 #
 #             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-#                 print(e)
+#                 logger.info(e)
 #                 time.sleep(63)
 #
 #         return result
@@ -253,19 +254,19 @@ class AnalyticsNMReport:
 #         for _ in range(10):
 #             try:
 #                 response = requests.get(url=url, headers=self.headers, params=task_id)
-#                 print(response.status_code)
+#                 logger.info(response.status_code)
 #
 #                 if response.status_code == 200:
 #                     result = response.json()
 #                     break
-#                 print(response.status_code)
-#                 print(response.json())
+#                 logger.info(response.status_code)
+#                 logger.info(response.json())
 #                 time.sleep(63)
 #             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-#                 print(e)
+#                 logger.info(e)
 #                 time.sleep(63)
 #             except requests.exceptions.JSONDecodeError as e:
-#                 print(e,"Нет json ответа в запросе остатков")
+#                 logger.info(e,"Нет json ответа в запросе остатков")
 #                 break
 #         return result
 
@@ -279,7 +280,7 @@ class AnalyticsWarehouseLimits:
         }
 
     def create_report(self):
-        print("create_report")
+        logger.info("create_report")
         """Создает и возвращает taskId для остатков по баркодам"""
         result = None
         url = self.url
@@ -291,14 +292,14 @@ class AnalyticsWarehouseLimits:
                 response = requests.get(url=url, headers=self.headers, params=params)
                 if response.status_code == 200:
                     result = response.json()["data"]["taskId"]
-                    print("taskId:", result)
+                    logger.info("taskId:", result)
                     break
 
-                print("create_report", response.status_code, "sleep 63 sec")
+                logger.info("create_report", response.status_code, "sleep 63 sec")
                 time.sleep(63)
 
             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-                print(e)
+                logger.info(e)
                 time.sleep(63)
 
         return result
@@ -311,18 +312,18 @@ class AnalyticsWarehouseLimits:
         for _ in range(10):
             try:
                 response = requests.get(url=url, headers=self.headers, params=task_id)
-                print(response.status_code)
+                logger.info(response.status_code)
 
                 if response.status_code == 200:
                     result = response.json()
                     break
-                print(response.status_code)
-                print(response.json())
+                logger.info(response.status_code)
+                logger.info(response.json())
                 await asyncio.sleep(63)
             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-                print(e)
+                logger.info(e)
                 await asyncio.sleep(63)
             except requests.exceptions.JSONDecodeError as e:
-                print(e, "Нет json ответа в запросе остатков")
+                logger.info(e, "Нет json ответа в запросе остатков")
                 break
         return result
