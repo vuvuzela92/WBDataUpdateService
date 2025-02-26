@@ -66,55 +66,6 @@ async def actualize_gsheet_data_by_anp_and_orders_revenues():
     await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
 
 
-@scheduler.scheduled_job(CronTrigger(hour=7, minute=20, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
-async def add_data_from_table_by_buyouts():
-    sales_service = SalesService()
-    net_profit_from_sales = NetProfitFromSalesService()
-    gs_service = PCGoogleSheet(
-        spreadsheet=Setting().SPREADSHEET,
-        sheet=Setting().SHEET,
-        creds_json=Setting().CREEDS_FILE_NAME
-    )
-    yesterday = datetime.datetime.today() - datetime.timedelta(days=1)
-    yesterday_format_from_resp = yesterday.strftime(format="%Y-%m-%d")
-    yesterday_format_from_header_dmy = yesterday.strftime(format="%d-%m-%Y")
-    yesterday_header_format_dm = yesterday.strftime("%d.%m")
-
-    if gs_service.check_last_day_header_from_table(yesterday_header_format_dm):
-        gs_service.shift_orders_header(day=yesterday_header_format_dm)
-        print(f"Добавлен новый заголовок: {yesterday_header_format_dm}")
-
-    if gs_service.check_last_day_header_from_table(yesterday_format_from_header_dmy):
-        gs_service.shift_revenue_columns_to_the_left(last_day=yesterday_format_from_header_dmy)
-        print(f"Добавлен новый заголовок: {yesterday_format_from_header_dmy}")
-    try:
-        await gs_service.clean_rows_save_formulas()
-        print("Ячейки в листе Продажи очищены")
-    except:
-        print("[ERROR].Попытка очистки ячеек в листе Продажи. Неотслеживаемая ошибка")
-
-    print("Актуализируем данные по артикулам из листа MAIN в лист ПРОДАЖИ")
-
-    # перенос данных с main в продажи
-    update_columns_in_purchase_calculation()
-    # актуализация данных в бд с апи вб по sales
-    async with Database() as connection:
-        # добавляем данные за вчерашний день в бд
-        await sales_service.add_all_data_in_db(db=connection, day=yesterday_format_from_resp)
-
-        # получаем данные с таблицы по себесу налогу и проценту по условиям
-        sheet_data = await gs_service.get_cost_price_by_articles()
-        # данные по продажам за вчерашний день
-        database_data = await sales_service.get_sales_data_by_db(db=connection, day=yesterday_format_from_resp)
-
-        # сводим данные с бд получаем значение ЧП определяем по дням
-        result_data = await net_profit_calculation(db_data=database_data, sheet_data=sheet_data)
-        await net_profit_from_sales.add_net_profit_sales_data_in_db(db=connection, data=result_data)
-
-        # получаем данные с таблицы net_profit_from_sales за последние 30 дней
-        result = await net_profit_from_sales.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
-
-    await gs_service.update_revenue_rows(result)
 
 
 @scheduler.scheduled_job(CronTrigger(hour=7, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
@@ -156,11 +107,11 @@ async def actualize_group_data_by_assembly_task():
         print("Ошибка актуализации данных по сборочным заданиям")
 
 
-@scheduler.scheduled_job(IntervalTrigger(minutes=1), coalesce=True)
+@scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
 async def actualize_product_rating_articles():
     current_datetime = datetime.datetime.today()
     print(f"[INFO {current_datetime}] Актуализация данных по рейтингу товаров в БД")
-    update_rating = UpdateRating()
+    update_rating: UpdateRating = UpdateRating()
     async with Database() as connection:
         await update_rating.main(connection)
     end_time = datetime.datetime.today() - current_datetime

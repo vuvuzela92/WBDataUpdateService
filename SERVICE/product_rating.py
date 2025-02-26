@@ -127,7 +127,7 @@ class UpdateRating:
         Returns:
             None
         """
-        logger.debug('Запуск программы получения рейтинга')
+        logger.info('Запуск программы получения рейтинга')
         articles = await self.get_articles_db(connection)
         result = await self.get_ratings(articles)
         await CardData(db=connection).update_rating(
