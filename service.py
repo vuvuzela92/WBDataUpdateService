@@ -444,19 +444,3 @@ async def add_buyouts_count():
 
     # todo проверка вчерашней даты page'в таблице
 
-
-async def add_data_from_table_by_orders_and_net_profit():
-    orders = OrdersRevenuesService()
-    anp_purchase_calculation = AccurateNetProfitPurchaseCalculationService()
-    print("Актуализируем данные по артикулам из листа MAIN в лист Расчет от заказов")
-    update_columns_in_purchase_calculation(worksheet_name=Setting().ORDERS_SHEET)
-    await orders.update_orders_revenue_data_all_account()
-    await anp_purchase_calculation.update_purchase_calculation_data()
-
-
-# async def test():
-#     service = Service()
-#     await service.actualize_net_profit_and_orders_revenues_data()
-#
-#
-# asyncio.run(test())

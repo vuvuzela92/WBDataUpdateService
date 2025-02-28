@@ -98,6 +98,8 @@ class OrdersRevenuesService:
 
             psql_data_update = {}
             for res_data in results:
+                if len(res_data) < 1:
+                    continue
                 for article, article_data in res_data.items():
                     if article_data["date"] not in psql_data_update:
                         psql_data_update[article_data["date"]] = {}

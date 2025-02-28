@@ -47,7 +47,8 @@ class SalesService:
         results = await asyncio.gather(*tasks)
 
         for sales_data in results:
-            await self.add_sales_data_in_db(sales_data, db=db)
+            if len(sales_data) > 0:
+                await self.add_sales_data_in_db(sales_data, db=db)
 
     async def get_sales_data_by_db(self, db, day):
         sales_table = SalesTable(db=db)
