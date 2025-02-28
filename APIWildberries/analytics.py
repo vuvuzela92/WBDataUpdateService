@@ -64,9 +64,8 @@ class AnalyticsNMReport:
                 try:
                     async with aiohttp.ClientSession() as session:
                         async with session.post(url=url, headers=self.headers, json=params, timeout=250) as response:
-
+                            response_result = await response.json()
                             if response.status == 200:
-                                response_result = await response.json()
                                 for card in response_result['data']['cards']:
                                     selected_period = card["statistics"]["selectedPeriod"]
                                     date_obj = datetime.datetime.strptime(selected_period["begin"], "%Y-%m-%d %H:%M:%S")
