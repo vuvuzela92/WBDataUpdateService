@@ -98,10 +98,7 @@ class Service:
                 article = ArticleTable(db=connection)
                 await article.update_article_data(data=to_update_article)
                 await card_data_db.update_card_data(data=to_update_card_data)
-        # pprint(add_in_db_result)
-        # print(len(add_in_db_result))
-        # print(len(to_update_card_data))
-        # print(len(to_update_article))
+
         print(datetime.datetime.today() - time_start)
 
     async def actualize_net_profit_and_orders_revenues_data(self):
@@ -387,17 +384,6 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
     return {account: barcodes_quantity_result}
 
 
-async def test2():
-    gs_connect = PCGoogleSheet(
-        spreadsheet=Setting().SPREADSHEET,
-        sheet=Setting().SHEET,
-        creds_json=Setting().CREEDS_FILE_NAME
-    )
-    print("попытка очистки строк")
-    await gs_connect.clean_rows_save_formulas()
-    print("очистка завершена")
-
-
 # todo перенести в service
 async def add_buyouts_count():
     yesterday = datetime.datetime.today().date() - datetime.timedelta(days=1)
@@ -459,24 +445,18 @@ async def add_buyouts_count():
     # todo проверка вчерашней даты page'в таблице
 
 
-async def test123():
-    service = Service()
-    # Актуализируем данные в бд по заказам и выручке в таблицах с чп и воронке продаж. Собираем данные для актуализации их в гугл таблицах
-    result_to_update = await service.recalculations_actualize_net_profit_data_and_revenues_orders(days_ago=1)
+async def add_data_from_table_by_orders_and_net_profit():
+    orders = OrdersRevenuesService()
+    anp_purchase_calculation = AccurateNetProfitPurchaseCalculationService()
+    print("Актуализируем данные по артикулам из листа MAIN в лист Расчет от заказов")
+    update_columns_in_purchase_calculation(worksheet_name=Setting().ORDERS_SHEET)
+    await orders.update_orders_revenue_data_all_account()
+    await anp_purchase_calculation.update_purchase_calculation_data()
 
-    print("Актуализируем данные по ЧП и выручке в листе MAIN")
-    gs_service_main = PCGoogleSheet(
-        spreadsheet=Setting().UNIT_SPREADSHEET,
-        sheet=Setting().UNIT_SHEET,
-        creds_json=Setting().CREEDS_FILE_NAME
-    )
-    await gs_service_main.update_revenue_rows(result_to_update['unit_data'])
 
-    print("Актуализируем данные по заказам в листе Количество заказов")
-    gs_service_orders = PCGoogleSheet(
-        spreadsheet=Setting().UNIT_SPREADSHEET,
-        sheet=Setting().UNIT_ORDERS_COUNT_SHEET,
-        creds_json=Setting().CREEDS_FILE_NAME
-    )
-    await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
-
+# async def test():
+#     service = Service()
+#     await service.actualize_net_profit_and_orders_revenues_data()
+#
+#
+# asyncio.run(test())

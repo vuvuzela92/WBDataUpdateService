@@ -761,9 +761,9 @@ def update_columns_in_purchase_calculation(worksheet_name="Продажи"):
     sheet_to.update(sheet_from_before_data, 'A:C', value_input_option='USER_ENTERED')
 
     # Данные для вставки в гугл таблицу
-    sheet_from_after = sheet_from_df.iloc[:, 4:10]
+    sheet_from_after = sheet_from_df.iloc[:, 4:11]
     sheet_from_after_data = [sheet_from_after.columns.values.tolist()] + sheet_from_after.values.tolist()
-    sheet_to.update(sheet_from_after_data, 'E:J', value_input_option='USER_ENTERED')
+    sheet_to.update(sheet_from_after_data, 'E:K', value_input_option='USER_ENTERED')
 
 # # update_columns_in_purchase_calculation()
 # #

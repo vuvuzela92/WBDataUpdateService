@@ -89,6 +89,10 @@ class AnalyticsNMReport:
                                 print("is_next_page", is_next_page)
                                 print("page", page)
                                 break
+                            if response.status == 401:
+                                print(f"[ERROR]{account}|RESPONSE STATUS {response.status}", response_result)
+                                is_next_page = False
+                                break
                             else:
                                 print(f"[ERROR]{account}|RESPONSE STATUS {response.status}", "повторение", i)
                                 await asyncio.sleep(63)
