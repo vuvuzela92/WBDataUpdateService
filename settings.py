@@ -29,6 +29,10 @@ class Setting:
     ASSEMBLY_TASK_SHEET: str = os.getenv("ASSEMBLY_TASK_SHEET")
     PC_NEW_SPREADSHEET2: str = os.getenv("PC_NEW_SPREADSHEET2")
     UNIT_ORDERS_COUNT_SHEET: str = os.getenv("UNIT_ORDERS_COUNT_SHEET")
+    RATING_URL: str = os.getenv("RATING_URL")
+    RATING_BATCH_SIZE: int = int(os.getenv("RATING_BATCH_SIZE"))
+    RATING_SHEET: str = os.getenv("RATING_SHEET")
+    RATING_SPREADSHEET: str = os.getenv("RATING_SPREADSHEET")
 
 
 class DBConfig:

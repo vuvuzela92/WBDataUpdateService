@@ -1,4 +1,5 @@
 import asyncpg
+from logger import app_logger as logger
 
 
 class AssemblyTaskTable:
@@ -22,6 +23,7 @@ class AssemblyTaskTable:
         """
         result = await self.db.fetch(query=query)
         return result
+
     # async def add_data(self, data):
     #     query = '''
     #     INSERT INTO assembly_task (task_id, article_id, vendor_code, date, supply_id, order_uid, rid)
@@ -73,7 +75,7 @@ class AssemblyTaskTable:
                 '''
                 invalid_article_ids = await self.db.fetch(select_invalid_article_ids_query)
                 invalid_article_ids_list = [row['article_id'] for row in invalid_article_ids]
-                print("Invalid article_id's:", invalid_article_ids_list)
+                logger.info(f"Invalid article_id's: {invalid_article_ids_list}")
 
                 # Step 5: Drop the temporary table
                 drop_temp_table_query = '''
@@ -82,5 +84,5 @@ class AssemblyTaskTable:
                 await self.db.execute(drop_temp_table_query)
 
             except asyncpg.exceptions.PostgresError as e:
-                print(f'Ошибка при вставке данных: {e}')
+                logger.exception(f'Ошибка при вставке данных: {e}')
                 raise  # Re-raise the exception to handle the rollback

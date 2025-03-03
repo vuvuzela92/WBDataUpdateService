@@ -1,11 +1,12 @@
 import asyncio
 import json
 import time
-from pprint import pprint
 
 import aiohttp
 import requests
 from aiohttp import ClientSession
+
+from logger import app_logger as logger
 
 
 class PricesAndDiscounts:
@@ -46,7 +47,7 @@ class ListOfGoodsPricesAndDiscounts:
                     async with ClientSession() as session:
                         async with session.get(url, headers=self.headers, params=params) as response:
                             response_result = await response.json()
-                            print(f"[func] get_log_for_nm_ids status - {response.status}")
+                            logger.info(f"get_log_for_nm_ids status - {response.status}")
                             if "data" in response_result:
                                 if response_result['data'] is not None:
                                     for card in response_result["data"]["listGoods"]:
@@ -62,34 +63,34 @@ class ListOfGoodsPricesAndDiscounts:
                             elif len(response_result) == 0:
                                 break
                             elif response.status == 429:
-                                print(nm_ids)
-                                print("попытка:", i, "sleep 10 sec")
+                                logger.info(nm_ids)
+                                logger.info(f"попытка: {i} sleep 10 sec")
                                 await asyncio.sleep(10)
                                 continue
                             else:
                                 break
                 except (aiohttp.ClientError, aiohttp.ClientResponseError) as e:
-                    print(e, "sleep 36 sec")
+                    logger.exception(f"Exception {e} sleep 36 sec")
                     await asyncio.sleep(36)
 
-            print("Дошел до условия прерывания бесконечного цикла")
-            print("offset", offset)
+            logger.info("Дошел до условия прерывания бесконечного цикла")
+            logger.info(f"offset {offset}")
             if len(nm_ids) == 0 or i == 9 or "data" not in response_result or response_result['data'] is None or \
                     response_result["data"]["listGoods"] is None or len(response_result["data"]["listGoods"]) == 0:
-                print("прерывание бесконечного цикла")
+                logger.info("прерывание бесконечного цикла")
                 # для того что бы прервать бесконечный цикл
                 break
             else:  # пагинация
                 offset += limit
         if len(nm_ids) != 0:
-            print(f"в запросе просмотра цен есть невалидные артикулы -> {account}:", nm_ids)
+            logger.info(f"в запросе просмотра цен есть невалидные артикулы -> {account}: {nm_ids}")
         return nm_ids_list
 
     async def get_all_log_for_nm_ids_async(self, account=None) -> dict:
         """Получение цен и скидок по совпадению с nmID"""
         url = self.url.format("filter")
         nm_ids_list = {}
-        print("В функции get_log_for_nm_ids")
+        logger.info("В функции get_log_for_nm_ids")
         offset = 0
         limit = 1000
         while True:
@@ -116,20 +117,20 @@ class ListOfGoodsPricesAndDiscounts:
                             elif len(response_result) == 0:
                                 break
                             elif response.status == 429:
-                                print("попытка:", i, "sleep 10 sec")
+                                logger.info(f"попытка: {i} sleep 10 sec")
                                 await asyncio.sleep(10)
                                 continue
                             else:
                                 break
                 except (aiohttp.ClientError, aiohttp.ClientResponseError) as e:
-                    print(e, "sleep 36 sec")
+                    logger.exception(f"Exception {e} sleep 36 sec")
                     await asyncio.sleep(36)
 
-            print("Дошел до условия прерывания бесконечного цикла")
-            print("offset", offset)
+            logger.info("Дошел до условия прерывания бесконечного цикла")
+            logger.info(f"offset: {offset}")
             if i == 9 or "data" not in response_result or response_result['data'] is None or \
                     response_result["data"]["listGoods"] is None or len(response_result["data"]["listGoods"]) == 0:
-                print("прерывание бесконечного цикла")
+                logger.info("прерывание бесконечного цикла")
                 # для того что бы прервать бесконечный цикл
                 break
             else:  # пагинация

@@ -1,5 +1,6 @@
 import asyncpg
 from datetime import datetime, timedelta
+from logger import app_logger as logger
 
 
 class StatusAssemblyTaskTable:
@@ -85,7 +86,7 @@ class StatusAssemblyTaskTable:
                 '''
                 invalid_article_ids = await self.db.fetch(select_invalid_article_ids_query)
                 invalid_article_ids_list = [row['assembly_task_id'] for row in invalid_article_ids]
-                print("Invalid assembly_task_id's:", invalid_article_ids_list)
+                logger.info(f"Invalid assembly_task_id's: {invalid_article_ids_list}")
 
                 # Step 5: Drop the temporary table
                 drop_temp_table_query = '''
@@ -94,7 +95,7 @@ class StatusAssemblyTaskTable:
                 await self.db.execute(drop_temp_table_query)
 
             except asyncpg.exceptions.PostgresError as e:
-                print(f'Ошибка при вставке данных: {e}')
+                logger.exception(f'Ошибка при вставке данных: {e}')
                 raise  # Re-raise the exception to handle the rollback
 
     async def get_last_assembly_tasks(self, last_days=11):

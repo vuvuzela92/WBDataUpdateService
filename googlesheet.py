@@ -1,7 +1,6 @@
 import asyncio
 import time
 from datetime import datetime
-from pprint import pprint
 
 import pandas
 
@@ -10,6 +9,7 @@ import requests
 from gspread import Client, service_account
 from utils import column_index_to_letter
 import pandas as pd
+from logger import app_logger as logger
 
 
 def retry_on_quota_exceeded(max_retries=10, delay=60):
@@ -20,10 +20,11 @@ def retry_on_quota_exceeded(max_retries=10, delay=60):
                 try:
                     return func(*args, **kwargs)
                 except gspread.exceptions.APIError as e:
-                    print(e)
-                    print("time sleep 60 sec [сработал декоратор]")
+                    logger.exception(e)
+                    logger.info("time sleep 60 sec [сработал декоратор]")
                     time.sleep(delay)
                     retries += 1
+            logger.info("Не удалось выполнить операцию после нескольких попыток.")
             raise Exception("Не удалось выполнить операцию после нескольких попыток.")
 
         return wrapper
@@ -39,10 +40,11 @@ def retry_on_quota_exceeded_async(max_retries=10, delay=60):
                 try:
                     return await func(*args, **kwargs)
                 except gspread.exceptions.APIError as e:
-                    print(e)
-                    print(f"Async sleep {delay} sec [сработал декоратор]")
+                    logger.exception(e)
+                    logger.info(f"Async sleep {delay} sec [сработал декоратор]")
                     await asyncio.sleep(delay)
                     retries += 1
+            logger.info("Не удалось выполнить операцию после нескольких попыток.")
             raise Exception("Не удалось выполнить операцию после нескольких попыток.")
 
         return async_wrapper
@@ -68,20 +70,21 @@ class PCGoogleSheet:
                 spreadsheet = self.client.open(self.spreadsheet)
                 return spreadsheet.worksheet(sheet)
             except (gspread.exceptions.APIError, requests.exceptions.ConnectionError) as e:
-                print(datetime.now())
-                print(e)
-                print("time sleep 60 sec")
+                logger.info(datetime.now())
+                logger.exception(e)
+                logger.info("time sleep 60 sec")
                 time.sleep(60)
+        logger.info("Не удалось подключиться к Google Sheets после 10 попыток.")
         raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
 
     @retry_on_quota_exceeded()
     def check_last_day_header_from_table(self, header):
         headers = self.sheet.row_values(1)
         if header not in headers:
-            print(f"заголовка {header} нет в таблице")
+            logger.info(f"заголовка {header} нет в таблице")
             return True
         else:
-            print(f"Заголовок {header} уже есть в таблице")
+            logger.info(f"Заголовок {header} уже есть в таблице")
             return False
 
     def create_lk_articles_dict(self, np_column_name="ЧП"):
@@ -100,7 +103,7 @@ class PCGoogleSheet:
             if pd.isna(article) or article == "":
                 continue
             if str(profit).lstrip('-').isdigit() is False:
-                print("невалидное значение ЧП:", article, profit, [profit], type(profit))
+                logger.info("невалидное значение ЧП:", article, profit, [profit], type(profit))
                 continue
             if lk.upper() not in lk_articles_dict:
                 lk_articles_dict[lk.upper()] = {}
@@ -138,7 +141,7 @@ class PCGoogleSheet:
     def shift_orders_header(self, day):
         all_values = self.sheet.get_all_values()
         all_formulas = self.sheet.get_all_values(value_render_option='FORMULA')
-        print("смещает столбцы листа ПРОДАЖИ в таблице 'Условный расчет' (столбцы = ЧП по дням)")
+        logger.info("смещает столбцы листа ПРОДАЖИ в таблице 'Условный расчет' (столбцы = ЧП по дням)")
         # Преобразование в DataFrame
         df_values = pd.DataFrame(all_values[1:], columns=all_values[0])
         df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
@@ -175,17 +178,17 @@ class PCGoogleSheet:
         # Если заголовка нет в листе, то выдаст True, для функции которая будет добавлять новый header
         headers = self.sheet.row_values(1)
         if header not in headers:
-            print(f"заголовка {header} нет в таблице")
+            logger.info(f"заголовка {header} нет в таблице")
             return True
         else:
-            print(f"Заголовок {header} уже есть в таблице")
+            logger.info(f"Заголовок {header} уже есть в таблице")
             return False
 
     def shift_revenue_by_orders_headers(self, day):
 
         all_values = self.sheet.get_all_values()
         all_formulas = self.sheet.get_all_values(value_render_option='FORMULA')
-        print("смещает столбцы листа ПРОДАЖИ в таблице 'Условный расчет' (столбцы = ЧП по дням)")
+        logger.info("смещает столбцы листа ПРОДАЖИ в таблице 'Условный расчет' (столбцы = ЧП по дням)")
         # Преобразование в DataFrame
         df_values = pd.DataFrame(all_values[1:], columns=all_values[0])
         df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
@@ -195,7 +198,8 @@ class PCGoogleSheet:
 
         # Смещение заголовков и содержимого столбцов
         header_values = df_values.columns[20:50].tolist()  # Индексы столбцов
-        print(header_values)
+        #TODO Какую информацию несет
+        logger.info(header_values)
         shifted_header_values = header_values[:29]
         shifted_header_values.insert(0, day)
         # # Обновление заголовков
@@ -266,7 +270,7 @@ class PCGoogleSheet:
     def shift_headers_count_list(self, today):
         all_values = self.sheet.get_all_values()
         all_formulas = self.sheet.get_all_values(value_render_option='FORMULA')
-        print("Смещаем столбцы листа - Количество продаж")
+        logger.info("Смещаем столбцы листа - Количество продаж")
         # Преобразование в DataFrame
         df_values = pd.DataFrame(all_values[1:], columns=all_values[0])
         df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
@@ -332,7 +336,7 @@ class PCGoogleSheet:
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
         self.sheet.batch_update(updates)
-        print(f"Актуализированы данные по '{table_id}'")
+        logger.info(f"Актуализированы данные по '{table_id}'")
 
     async def get_cost_price_by_articles(self):
         data = self.sheet.get_all_records()
@@ -430,6 +434,7 @@ class PCGoogleSheet:
         try:
             self.sheet.update(range_to_clear, empty_values)
         except gspread.exceptions.APIError as e:
+            logger.exception(e)
             # Handle rate limit errors by waiting and retrying
             if 'Rate Limit Exceeded' in str(e):
                 time.sleep(60)  # Wait for a minute
@@ -437,7 +442,7 @@ class PCGoogleSheet:
             else:
                 raise e
 
-        print(f'Values in range {START_COLUMN}{START_ROW}:{END_COLUMN}{last_row} have been cleared.')
+        logger.info(f'Values in range {START_COLUMN}{START_ROW}:{END_COLUMN}{last_row} have been cleared.')
 
     @retry_on_quota_exceeded()
     async def add_data_to_count_list(self, dict_data, index_row='Артикул'):
@@ -613,8 +618,9 @@ class PCGoogleSheet:
         # Найти индекс заданного заголовка
         try:
             header_index = headers.index(header_id)
-        except ValueError:
-            print(f"Заголовок '{header_id}' не найден в таблице.")
+        except ValueError as e:
+            logger.error(e)
+            logger.info(f"Заголовок '{header_id}' не найден в таблице.")
             return
 
         # Получить столбец для обновления
@@ -645,13 +651,11 @@ class PCGoogleSheet:
 
         # Добавление новых записей
         new_records = df_data[~df_data.index.isin(df_existing.index)]
-        print('new_records')
-        print(new_records)
+        logger.info(f'new_records : {new_records}')
         if not new_records.empty:
             df_existing = pd.concat([df_existing, new_records])
             df_existing = df_existing.dropna(axis='rows')
-            print('df_existing')
-            print(df_existing)
+            logger.info(f'df_existing : {df_existing}')
 
         # Замена NaN на пустые строки
         df_existing.fillna('', inplace=True)
@@ -659,14 +663,12 @@ class PCGoogleSheet:
         # Удаление строк, где все значения (кроме индекса) пусты
         df_existing = df_existing[df_existing.iloc[:, :].ne('').any(axis=1)]
 
-        print('df_existing')
-        print(df_existing)
+        logger.info(f'df_existing : {df_existing}')
         # Сброс индекса и преобразование в список списков
         updated_df = df_existing.reset_index()
         updated_data = updated_df.values.tolist()
 
-        print('updated_data')
-        print(updated_data)
+        logger.info(f'updated_data : {updated_data}')
 
         # Определить диапазон для обновления
         start_row = 2  # Since headers are in row 1
@@ -676,7 +678,7 @@ class PCGoogleSheet:
         # Обновление листа в указанном диапазоне
         self.sheet.update(range_str, updated_data)
 
-        print(f"Данные обновлены в диапазоне {range_str}")
+        logger.info(f"Данные обновлены в диапазоне {range_str}")
 
     async def update_data_by_wild_and_account(self, data_to_update):
         """Метод добавления данных по уникальным значениям 'ЛК' и 'wild'."""
@@ -729,8 +731,8 @@ class PCGoogleSheet:
                         result_data[header][values_list[index]] = int(values_list[index + 1])
                         betawild_list.append(values_list[index])
             index += 1
-        pprint(result_data)
-        print(betawild_list)
+        logger.info(result_data)
+        logger.info(betawild_list)
         return {"metawilds_data": result_data, "betawild_list": betawild_list}
         # df_data = pd.DataFrame(all_values, columns=columns)
         # print(df_data)

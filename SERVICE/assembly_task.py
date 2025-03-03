@@ -1,7 +1,5 @@
 import asyncio
 import datetime
-from pprint import pprint
-
 from APIWildberries.marketplace import AssemblyTasksMarketplaceWB
 from DATABASE.database import Database
 from DATABASE.postgresql.repositories.assembly_task import AssemblyTaskTable
@@ -10,6 +8,7 @@ from googlesheet import PCGoogleSheet
 from settings import get_wb_tokens, Setting
 from utils import convert_to_moscow_date, what_stage, elapsed_number_of_hours
 
+from logger import app_logger as logger
 
 class AssemblyTaskService:
     async def actualize_assembly_tasks_from_db(self):
@@ -24,7 +23,7 @@ class AssemblyTaskService:
             tasks.append(task)
 
         together_result = await asyncio.gather(*tasks)
-        print("получили данные")
+        logger.info("получили данные")
         ass_task_data = []
         for assembly_tasks_response in together_result:
             for account, as_tasks in assembly_tasks_response.items():
@@ -78,10 +77,10 @@ class AssemblyTaskService:
             await status_assembly_task.update_data(data=records_for_update)
 
     async def add_assembly_tasks_by_wild_from_table(self):
-        print("[INFO] Актуализация сборочных заданий с WB API в бд assembly_task")
+        logger.info("Актуализация сборочных заданий с WB API в бд assembly_task")
         await self.actualize_assembly_tasks_from_db()
-        print("[INFO] Актуализация статусов по сборочным заданиям в БД")
-        print("[INFO] Сбор данных по всем сборочным заданиям и их отменам")
+        logger.info("Актуализация статусов по сборочным заданиям в БД")
+        logger.info("Сбор данных по всем сборочным заданиям и их отменам")
         current_time = str(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         await self.actualize_status_assembly_tasks_db()
         async with Database() as connection:
@@ -124,16 +123,16 @@ class AssemblyTaskService:
                     {"Наборы": metawild, "Заказы-наборы": m_data["Заказы-наборы"], "Отмены-наборы": m_data["Отмены-наборы"]}
                 )
 
-            print("[INFO] Актуализация данных в таблице Сводка(auto)")
+            logger.info("Актуализация данных в таблице Сводка(auto)")
             try:
                 gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
                                            spreadsheet=Setting().PC_NEW_SPREADSHEET)
                 await gs_connect.add_data_to_count_list(dict_data=data_to_update_from_table, index_row='wild')
                 await gs_connect.test_update(data_to_update=list_metawilds_data_to_update_from_table, header_id="Наборы")
                 await gs_connect.add_current_time(current_time=current_time)
-                print(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET}, лист Сводка(auto) обновлены")
+                logger.info(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET}, лист Сводка(auto) обновлены")
             except Exception as e:
-                print(e, f"[ERROR] Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET}")
+                logger.exception(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET}")
 
             try:
                 gs_connect2 = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
@@ -141,9 +140,9 @@ class AssemblyTaskService:
                 await gs_connect2.add_data_to_count_list(dict_data=data_to_update_from_table, index_row='wild')
                 await gs_connect2.test_update(data_to_update=list_metawilds_data_to_update_from_table, header_id="Наборы")
                 await gs_connect2.add_current_time(current_time=current_time)
-                print(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET2}, лист Сводка(auto) обновлены")
+                logger.info(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET2}, лист Сводка(auto) обновлены")
             except Exception as e:
-                print(e, f"[ERROR] Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET2}")
+                logger.exception(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET2}")
 
     async def last_current_assembly_tasks(self):
         # не используется
@@ -170,7 +169,7 @@ class AssemblyTaskService:
                      'ЛК': account,
                      'Прошло часов': elapsed_number_of_hours(wb_created_at)},
                 )
-        print("Отформатировали данные для обновления в таблице")
+        logger.info("Отформатировали данные для обновления в таблице")
         gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ASSEMBLY_TASK_SHEET,
                                    spreadsheet=Setting().HANGING_SPREADSHEET)
         await gs_connect.test_update(data_to_update=data_to_update)
@@ -214,12 +213,10 @@ class AssemblyTaskService:
                                          spreadsheet=Setting().HANGING_SPREADSHEET)
         gs_connect_hours = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="Сборочные задания.ЧАСЫ(auto)",
                                          spreadsheet=Setting().HANGING_SPREADSHEET)
-        print('state_data_to_update')
-        pprint(state_data_to_update[0:5])
-        print("<............................>")
-        print('\nhours_data_to_update')
-        pprint(hours_data_to_update[0:5])
-        print("<............................>")
+        logger.info(f'state_data_to_update : {state_data_to_update[0:5]}')
+        logger.info("<............................>")
+        logger.info(f'\nhours_data_to_update : {hours_data_to_update[0:5]}')
+        logger.info("<............................>")
 
         await gs_connect_state.update_data_by_wild_and_account(data_to_update=state_data_to_update)
         await gs_connect_hours.update_data_by_wild_and_account(data_to_update=hours_data_to_update)

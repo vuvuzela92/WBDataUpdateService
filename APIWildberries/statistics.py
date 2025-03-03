@@ -1,5 +1,5 @@
 import asyncio
-from pprint import pprint
+from logger import app_logger as logger
 
 from aiohttp import ClientSession
 
@@ -28,7 +28,8 @@ class StatisticWB:
                 async with session.get(url=url, headers=self.headers, params=params) as response:
                     response_result = await response.json()
                     if response.status == 429:
-                        print("response status code", response.status, "sleep 60 sec")
+                        logger.info(f"response status code {response.status}  sleep 60 sec")
+
                         await asyncio.sleep(60)
                         continue
                     if response.status == 200:

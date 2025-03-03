@@ -1,7 +1,8 @@
 import asyncio
 import datetime
 import time
-from pprint import pprint
+
+from logger import app_logger as logger
 
 import requests
 import aiohttp
@@ -25,9 +26,9 @@ class CommissionTariffs:
         result_commission_data = {}
         response = requests.get(url, headers=self.headers)
         if response.status_code != 200:
-            print(response.json())
+            logger.info(response.json())
         if response.status_code == 429:
-            print("превысил лимит запросов, ограничение запроса в 1 минуту. Сервис упал в сон на 1 минуту")
+            logger.info("превысил лимит запросов, ограничение запроса в 1 минуту. Сервис упал в сон на 1 минуту")
             time.sleep(60)
             response = requests.get(url, headers=self.headers)
 
@@ -47,9 +48,9 @@ class CommissionTariffs:
                 async with session.get(url, headers=self.headers) as response:
                     response_result = await response.json()
                     if response.status != 200:
-                        print(response_result)
+                        logger.info(response_result)
                     if response.status == 429:
-                        print("[ERROR] 429 Просмотр комиссии по Предметам. Повторная попытка через минуту")
+                        logger.error("429 Просмотр комиссии по Предметам. Повторная попытка через минуту")
                         await asyncio.sleep(60)
                         async with aiohttp.ClientSession() as session2:
                             async with session2.get(url, headers=self.headers) as response2:
@@ -63,8 +64,8 @@ class CommissionTariffs:
                     return result_commission_data
 
         except (aiohttp.ClientError, aiohttp.ClientResponseError, Exception) as e:
-            print(response_result)
-            print(e)
+            logger.info(response_result)
+            logger.exception(e)
             return None
 
     def get_tariffs_box_from_marketplace(self, date: datetime.date.today() = datetime.date.today()) -> dict or None:
@@ -108,5 +109,5 @@ class CommissionTariffs:
                         else:
                             return None
         except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-            print(e)
+            logger.exception(e)
             return None

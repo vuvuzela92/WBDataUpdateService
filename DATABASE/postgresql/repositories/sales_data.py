@@ -1,6 +1,6 @@
 import asyncio
 import datetime
-from pprint import pprint
+from logger import app_logger as logger
 
 import asyncpg
 
@@ -32,7 +32,7 @@ class SalesTable:
 
     async def get_group_data(self, day):
         day_format = datetime.datetime.strptime(day, "%Y-%m-%d").date()
-        print(day_format)
+        logger.info(day_format)
         #  to_char("date", 'DD.MM') другой формат
         query = f"""
             SELECT article_id, sum (price_with_disc) as sum_pwd, count(article_id) as count_sales, "date" 
@@ -78,5 +78,5 @@ class SalesTable:
             try:
                 await self.db.executemany(query, insert_data)
             except asyncpg.exceptions.UniqueViolationError as e:
-                print(f"[ERROR] Unique violation error: {e}")
+                logger.exception(f"Unique violation error: {e}")
 

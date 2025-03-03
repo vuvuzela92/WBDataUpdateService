@@ -1,10 +1,11 @@
 import asyncio
 import datetime
 import time
-from pprint import pprint
 
 import requests
 import aiohttp
+
+from logger import app_logger as logger
 
 
 class Wildberries:
@@ -32,7 +33,7 @@ class AssemblyTasksMarketplaceWB:
     async def get_actually_info_by_assembly_tasks(self, date_from):
         dt = datetime.datetime.strptime(date_from, '%Y-%m-%d')
         timestamp = int(dt.timestamp())
-        print(timestamp)
+        logger.info(timestamp)
         next_params = 0
         params = {
             "limit": 1000,
@@ -73,7 +74,7 @@ class AssemblyTasksMarketplaceWB:
                             response_json = await response.json()
                             orders_status.extend(response_json['orders'])
                             break
-                        print("[ERROR]", response.status, "get_status_assembly_task")
+                        logger.info(f"Status: {response.status} get_status_assembly_task")
         return orders_status
 
 
@@ -160,7 +161,7 @@ class LeftoversMarketplace:
 
                                 break
                 except aiohttp.ClientError as e:
-                    print(e, "sleep 36")
+                    logger.exception(f"Exception {e} sleep 36 sec")
                     await asyncio.sleep(36)
 
         return barcodes_quantity
@@ -169,15 +170,15 @@ class LeftoversMarketplace:
         url = self.url.format(f"{warehouse_id}")
         for start in range(0, len(edit_barcodes_list), step):
             barcodes_part = edit_barcodes_list[start: start + step]
-            print(barcodes_part)
+            logger.info(barcodes_part)
             json_data = {
                 "stocks": barcodes_part
             }
             response = requests.put(url=url, headers=self.headers, json=json_data)
             if response.status_code > 399:
-                print("Запрос на изменение остатков:", response.json())
+                logger.info(f"Запрос на изменение остатков: {response.json()}")
             else:
-                print("Запрос на изменение остатков. Код:", response.status_code)
+                logger.info(f"Запрос на изменение остатков. Код: {response.status_code}")
 
 
 class WarehouseMarketplaceWB:
@@ -202,7 +203,7 @@ class WarehouseMarketplaceWB:
                         break
 
             except Exception as e:
-                print(e)
+                logger.exception(e)
 
         return response.json()
 
@@ -214,5 +215,5 @@ class WarehouseMarketplaceWB:
                         response_result = await response.json()
                         return response_result
             except aiohttp.ClientError as e:
-                print(e, "sleep 36 sec")
+                logger.exception(f"Exception {e} sleep 36 sec")
                 await asyncio.sleep(36)

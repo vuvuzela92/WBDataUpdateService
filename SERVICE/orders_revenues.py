@@ -8,6 +8,7 @@ from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseC
 from SERVICE.article import ArticleService
 from googlesheet import PCGoogleSheet
 from settings import get_wb_tokens, Setting
+from logger import app_logger as logger
 
 
 class OrdersRevenuesService:
@@ -17,12 +18,12 @@ class OrdersRevenuesService:
         article_service = ArticleService()
         nm_ids_by_account = await article_service.get_articles_by_account()
 
-        print(yesterday_begin_date)
-        print(yesterday_end_date)
+        logger.info(yesterday_begin_date)
+        logger.info(yesterday_end_date)
         tasks = []
         orders_revenues = OrdersRevenuesService()
         for account, token in api_tokens.items():
-            print(account.capitalize())
+            logger.info(account.capitalize())
             nm_ids = nm_ids_by_account[account.upper()]
             task = asyncio.create_task(
                 orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token, begin_date=yesterday_begin_date,
