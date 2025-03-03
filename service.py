@@ -101,13 +101,11 @@ class Service:
                 article = ArticleTable(db=connection)
                 await article.update_article_data(data=to_update_article)
                 await card_data_db.update_card_data(data=to_update_card_data)
-        # pprint(add_in_db_result)
-        # print(len(add_in_db_result))
-        # print(len(to_update_card_data))
-        # print(len(to_update_article))
+
         logger.info(
             f"Обновление состояния данных карточек по всем кабинетам в бд завершено."
             f" Время выполнения: {datetime.datetime.today() - time_start}")
+
 
     async def actualize_net_profit_and_orders_revenues_data(self):
         accurate_npd_service = AccurateNetProfitDataService()
@@ -415,7 +413,6 @@ async def test2():
     await gs_connect.clean_rows_save_formulas()
     logger.info("очистка завершена")
 
-
 # todo перенести в service
 async def add_buyouts_count():
     yesterday = datetime.datetime.today().date() - datetime.timedelta(days=1)
@@ -477,7 +474,6 @@ async def add_buyouts_count():
 
     # todo проверка вчерашней даты page'в таблице
 
-
 async def test123():
     service = Service()
     # Актуализируем данные в бд по заказам и выручке в таблицах с чп и воронке продаж. Собираем данные для актуализации их в гугл таблицах
@@ -498,3 +494,4 @@ async def test123():
         creds_json=Setting().CREEDS_FILE_NAME
     )
     await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
+

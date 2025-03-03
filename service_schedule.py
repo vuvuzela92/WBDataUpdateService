@@ -40,6 +40,7 @@ async def actualize_net_profit_orders_revenue_current_day():
     """Актуализация в бд данных по чистой прибыли и воронке продаж"""
     logger.info("Актуализация в бд данных по чистой прибыли и воронке продаж")
     service = Service()
+    print("Актуализация выручки и чистой прибыли (из unit gs) в бд")
     await service.actualize_net_profit_and_orders_revenues_data()
 
 

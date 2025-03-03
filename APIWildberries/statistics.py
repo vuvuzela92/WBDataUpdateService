@@ -26,9 +26,14 @@ class StatisticWB:
         for i in range(10):
             async with ClientSession() as session:
                 async with session.get(url=url, headers=self.headers, params=params) as response:
+                    response_result = await response.json()
                     if response.status == 429:
                         logger.info(f"response status code {response.status}  sleep 60 sec")
+
                         await asyncio.sleep(60)
                         continue
-                    response_result = await response.json()
-                    return response_result
+                    if response.status == 200:
+                        return response_result
+                    if response.status == 401:
+                        print("response status code", response.status, response_result)
+                        return {}

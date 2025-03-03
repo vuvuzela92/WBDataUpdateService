@@ -65,9 +65,8 @@ class AnalyticsNMReport:
                 try:
                     async with aiohttp.ClientSession() as session:
                         async with session.post(url=url, headers=self.headers, json=params, timeout=250) as response:
-
+                            response_result = await response.json()
                             if response.status == 200:
-                                response_result = await response.json()
                                 for card in response_result['data']['cards']:
                                     selected_period = card["statistics"]["selectedPeriod"]
                                     date_obj = datetime.datetime.strptime(selected_period["begin"], "%Y-%m-%d %H:%M:%S")
@@ -89,6 +88,10 @@ class AnalyticsNMReport:
                                 page += 1
                                 logger.info("is_next_page", is_next_page)
                                 logger.info("page", page)
+                                break
+                            if response.status == 401:
+                                print(f"[ERROR]{account}|RESPONSE STATUS {response.status}", response_result)
+                                is_next_page = False
                                 break
                             else:
                                 logger.info(f"[ERROR]{account}|RESPONSE STATUS {response.status}", "повторение", i)
