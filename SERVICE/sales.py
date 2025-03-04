@@ -79,7 +79,7 @@ async def actualize_data_in_db():
         day = yesterday + datetime.timedelta(days=i)
         async with Database() as connection:
             yesterday_format_from_resp = day.strftime(format="%Y-%m-%d")
-            logger.info(yesterday_format_from_resp)
+            logger.info(f"yesterday_format_from_resp : {yesterday_format_from_resp}")
             result_db = await sales_service.get_sales_data_by_db(db=connection, day=yesterday_format_from_resp)
 
             for article, data in result_db.items():

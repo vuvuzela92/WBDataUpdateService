@@ -26,7 +26,7 @@ class CommissionTariffs:
         result_commission_data = {}
         response = requests.get(url, headers=self.headers)
         if response.status_code != 200:
-            logger.info(response.json())
+            logger.info(f"Ответ : {response.json()}")
         if response.status_code == 429:
             logger.info("превысил лимит запросов, ограничение запроса в 1 минуту. Сервис упал в сон на 1 минуту")
             time.sleep(60)
@@ -48,7 +48,7 @@ class CommissionTariffs:
                 async with session.get(url, headers=self.headers) as response:
                     response_result = await response.json()
                     if response.status != 200:
-                        logger.info(response_result)
+                        logger.info(f"response_result : {response_result}")
                     if response.status == 429:
                         logger.error("429 Просмотр комиссии по Предметам. Повторная попытка через минуту")
                         await asyncio.sleep(60)

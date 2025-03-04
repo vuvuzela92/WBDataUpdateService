@@ -17,7 +17,8 @@ class AccurateNetProfitPurchaseCalculationService:
                 logger.info("Запрос по новым артикулам")
                 psql_new_nm_ids = await accurate_net_profit_pc_table.check_nm_ids(nm_ids=nm_ids_list, account=None,
                                                                                   date=date)
-                logger.info(f"новые артикулы которых нет в таблице accurate_npd_purchase_calculation: {psql_new_nm_ids}, {date}")
+                logger.info(
+                    f"новые артикулы которых нет в таблице accurate_npd_purchase_calculation: {psql_new_nm_ids}, {date}")
                 "Добавляем данные в бд psql"
                 if psql_new_nm_ids:  # добавляем новые артикулы в бд psql
                     # если новых артикулов нет в таблице net_profit, то будут добавлены
@@ -42,7 +43,7 @@ class AccurateNetProfitPurchaseCalculationService:
 
         date_object = datetime.datetime.today() - datetime.timedelta(days=1)
         yesterday = date_object.strftime("%d-%m-%Y")
-        logger.info(yesterday)
+        logger.info(f"yesterday : {yesterday}")
         if gs_pc_service.check_last_day_header_from_table(yesterday):
             gs_pc_service.shift_revenue_by_orders_headers(day=yesterday)
             logger.info(f"Добавлен новый заголовок: {yesterday}")

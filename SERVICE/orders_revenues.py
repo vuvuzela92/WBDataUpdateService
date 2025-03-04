@@ -18,15 +18,16 @@ class OrdersRevenuesService:
         article_service = ArticleService()
         nm_ids_by_account = await article_service.get_articles_by_account()
 
-        logger.info(yesterday_begin_date)
-        logger.info(yesterday_end_date)
+        logger.info(f"yesterday_begin_date : {yesterday_begin_date}")
+        logger.info(f"yesterday_end_date : {yesterday_end_date}")
         tasks = []
         orders_revenues = OrdersRevenuesService()
         for account, token in api_tokens.items():
-            logger.info(account.capitalize())
+            logger.info(f"account.capitalize : {account.capitalize()}")
             nm_ids = nm_ids_by_account[account.upper()]
             task = asyncio.create_task(
-                orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token, begin_date=yesterday_begin_date,
+                orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token,
+                                                               begin_date=yesterday_begin_date,
                                                                end_date=yesterday_end_date))
             tasks.append(task)
         together_result = await asyncio.gather(*tasks)
@@ -51,7 +52,8 @@ class OrdersRevenuesService:
             orders_revenue_table = OrdersRevenuesTable(db=connection)
             await orders_revenue_table.update_data(data=orders_revenue_data)
 
-    async def update_orders_revenue_data(self, db, account=None, token=None, yesterday_end_date=None, yesterday_begin_date=None):
+    async def update_orders_revenue_data(self, db, account=None, token=None, yesterday_end_date=None,
+                                         yesterday_begin_date=None):
         article = ArticleService()
         account_nm_ids = await article.get_nm_ids_by_account(account=account.upper(), db=db)
 

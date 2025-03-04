@@ -63,7 +63,7 @@ class ListOfGoodsPricesAndDiscounts:
                             elif len(response_result) == 0:
                                 break
                             elif response.status == 429:
-                                logger.info(nm_ids)
+                                logger.info(f"nm_ids : {nm_ids}")
                                 logger.info(f"попытка: {i} sleep 10 sec")
                                 await asyncio.sleep(10)
                                 continue

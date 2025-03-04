@@ -40,7 +40,7 @@ def retry_on_quota_exceeded_async(max_retries=10, delay=60):
                 try:
                     return await func(*args, **kwargs)
                 except gspread.exceptions.APIError as e:
-                    logger.exception(e)
+                    logger.exception(f"Error : {e}")
                     logger.info(f"Async sleep {delay} sec [сработал декоратор]")
                     await asyncio.sleep(delay)
                     retries += 1
@@ -70,8 +70,8 @@ class PCGoogleSheet:
                 spreadsheet = self.client.open(self.spreadsheet)
                 return spreadsheet.worksheet(sheet)
             except (gspread.exceptions.APIError, requests.exceptions.ConnectionError) as e:
-                logger.info(datetime.now())
-                logger.exception(e)
+                logger.info(f"Время на данный момент : {datetime.now()}")
+                logger.exception(f"Error : {e}")
                 logger.info("time sleep 60 sec")
                 time.sleep(60)
         logger.info("Не удалось подключиться к Google Sheets после 10 попыток.")
@@ -103,7 +103,7 @@ class PCGoogleSheet:
             if pd.isna(article) or article == "":
                 continue
             if str(profit).lstrip('-').isdigit() is False:
-                logger.info("невалидное значение ЧП:", article, profit, [profit], type(profit))
+                logger.info(f"невалидное значение ЧП: {article}, {profit}, {profit}, {type(profit)}")
                 continue
             if lk.upper() not in lk_articles_dict:
                 lk_articles_dict[lk.upper()] = {}

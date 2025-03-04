@@ -35,7 +35,7 @@ class Service:
     async def update_price_discount_data(self):
         card_data_service = CardDataService()
         price_discount_data_to_update = await card_data_service.get_price_discount_data()
-        logger.info(price_discount_data_to_update)
+        logger.info(f"price_discount_data_to_update {price_discount_data_to_update}")
 
         gs_connect_orders_table = PCGoogleSheet(
             spreadsheet=Setting().SPREADSHEET,
@@ -150,13 +150,13 @@ class Service:
         yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
         yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
         #TODO Уточнить по поводу логирования дат
-        logger.info(yesterday_begin_date)
-        logger.info(yesterday_end_date)
-        logger.info(start_of_yesterday.date())
+        logger.info(f"yesterday_begin_date : {yesterday_begin_date}")
+        logger.info(f"yesterday_end_date : {yesterday_end_date}")
+        logger.info(f"start_of_yesterday : {start_of_yesterday.date()}")
         tasks = []
         orders_revenues = OrdersRevenuesService()
         for account, token in api_tokens.items():
-            logger.info(account.capitalize())
+            logger.info(f"account.capitalize : {account.capitalize()}")
             nm_ids = nm_ids_by_account[account.upper()]
             task = asyncio.create_task(
                 orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token,
@@ -175,7 +175,7 @@ class Service:
         await accurate_npd.actualize_net_profit_data_in_db(date=str(start_of_yesterday.date()),
                                                            orders_by_article=ready_orders_revenues_data)
         # pprint(ready_orders_revenues_data)
-        logger.info(len(ready_orders_revenues_data))
+        logger.info(f"len(ready_orders_revenues_data) : {len(ready_orders_revenues_data)}")
         formated_date_revenue_header = datetime.datetime.strftime(start_of_yesterday.date(), "%d-%m-%Y")
         formated_date_order_header = datetime.datetime.strftime(start_of_yesterday.date(), "%d.%m")
         read_data_to_update_gsheet_unit = {

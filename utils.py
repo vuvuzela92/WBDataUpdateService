@@ -25,7 +25,7 @@ def get_dates_by_num(days_ago) -> [datetime, str, str]:
         yesterday_end_date: datetime
     """
     current_date = datetime.datetime.now()  # Получаем текущую дату и время
-    logger.info(current_date)
+    logger.info(f"current_date : {current_date}")
     yesterday = current_date - datetime.timedelta(days=days_ago)
     start_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
     end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
@@ -138,8 +138,8 @@ def total_revenue_for_week(date_dict: dict, revenue_result):
     monday_key = datetime.datetime.strptime(date_dict["second_last_monday"], "%d-%m-%Y").strftime("%d.%m")
     sunday_key = datetime.datetime.strptime(date_dict["last_sunday"], "%d-%m-%Y").strftime("%d.%m")
     revenue_date_key = f"{monday_key}-{sunday_key}"
-    logger.info(revenue_date_key)
-    logger.info(monday_key)
+    logger.info(f"revenue_date_key : {revenue_date_key}")
+    logger.info(f"monday_key : {monday_key}")
     # dates_key =
     nm_ids_total = {}
     for nm_id, revenue_data in revenue_result.items():

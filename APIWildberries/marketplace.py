@@ -33,7 +33,7 @@ class AssemblyTasksMarketplaceWB:
     async def get_actually_info_by_assembly_tasks(self, date_from):
         dt = datetime.datetime.strptime(date_from, '%Y-%m-%d')
         timestamp = int(dt.timestamp())
-        logger.info(timestamp)
+        logger.info(f"timestamp : {timestamp}")
         next_params = 0
         params = {
             "limit": 1000,
@@ -170,7 +170,7 @@ class LeftoversMarketplace:
         url = self.url.format(f"{warehouse_id}")
         for start in range(0, len(edit_barcodes_list), step):
             barcodes_part = edit_barcodes_list[start: start + step]
-            logger.info(barcodes_part)
+            logger.info(f"barcodes_part : {barcodes_part}")
             json_data = {
                 "stocks": barcodes_part
             }

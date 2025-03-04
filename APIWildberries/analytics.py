@@ -32,7 +32,7 @@ class AnalyticsNMReport:
             try:
                 async with aiohttp.ClientSession() as session:
                     async with session.get(url=url, headers=self.headers, params=params, timeout=250) as response:
-                        logger.info(response.status)
+                        logger.info(f"response status : {response.status}")
                         if response.status == 200:
                             response_result = await response.json()
                             return response_result
@@ -86,15 +86,15 @@ class AnalyticsNMReport:
                                     )
                                 is_next_page = response_result["data"]["isNextPage"]  # если True - while будет продолжен
                                 page += 1
-                                logger.info("is_next_page", is_next_page)
-                                logger.info("page", page)
+                                logger.info(f"is_next_page : {is_next_page}")
+                                logger.info(f"page : {page}")
                                 break
                             if response.status == 401:
                                 print(f"[ERROR]{account}|RESPONSE STATUS {response.status}", response_result)
                                 is_next_page = False
                                 break
                             else:
-                                logger.info(f"[ERROR]{account}|RESPONSE STATUS {response.status}", "повторение", i)
+                                logger.info(f"[ERROR]{account}|RESPONSE STATUS {response.status}, повторение : {i}")
                                 await asyncio.sleep(63)
                 except asyncio.TimeoutError:
                     # TODO
