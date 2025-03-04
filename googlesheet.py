@@ -103,7 +103,8 @@ class PCGoogleSheet:
             if pd.isna(article) or article == "":
                 continue
             if str(profit).lstrip('-').isdigit() is False:
-                logger.info(f"невалидное значение ЧП: {article}, {profit}, {profit}, {type(profit)}")
+                logger.info(
+                    f"невалидное значение ЧП: article:{article}, profit: {profit}, profit :{profit}, type:{type(profit)}")
                 continue
             if lk.upper() not in lk_articles_dict:
                 lk_articles_dict[lk.upper()] = {}
@@ -198,7 +199,7 @@ class PCGoogleSheet:
 
         # Смещение заголовков и содержимого столбцов
         header_values = df_values.columns[20:50].tolist()  # Индексы столбцов
-        #TODO Какую информацию несет
+        # TODO Какую информацию несет
         logger.info(header_values)
         shifted_header_values = header_values[:29]
         shifted_header_values.insert(0, day)
