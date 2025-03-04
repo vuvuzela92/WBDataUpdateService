@@ -20,7 +20,7 @@ def retry_on_quota_exceeded(max_retries=10, delay=60):
                 try:
                     return func(*args, **kwargs)
                 except gspread.exceptions.APIError as e:
-                    logger.exception(e)
+                    logger.exception(f"Error : {e}")
                     logger.info("time sleep 60 sec [сработал декоратор]")
                     time.sleep(delay)
                     retries += 1
@@ -200,7 +200,7 @@ class PCGoogleSheet:
         # Смещение заголовков и содержимого столбцов
         header_values = df_values.columns[20:50].tolist()  # Индексы столбцов
         # TODO Какую информацию несет
-        logger.info(header_values)
+        logger.info(f"header_values : {header_values}")
         shifted_header_values = header_values[:29]
         shifted_header_values.insert(0, day)
         # # Обновление заголовков
@@ -435,7 +435,7 @@ class PCGoogleSheet:
         try:
             self.sheet.update(range_to_clear, empty_values)
         except gspread.exceptions.APIError as e:
-            logger.exception(e)
+            logger.exception(f"Error : {e}")
             # Handle rate limit errors by waiting and retrying
             if 'Rate Limit Exceeded' in str(e):
                 time.sleep(60)  # Wait for a minute
@@ -620,7 +620,7 @@ class PCGoogleSheet:
         try:
             header_index = headers.index(header_id)
         except ValueError as e:
-            logger.error(e)
+            logger.error(f"Error : {e}")
             logger.info(f"Заголовок '{header_id}' не найден в таблице.")
             return
 
@@ -732,8 +732,8 @@ class PCGoogleSheet:
                         result_data[header][values_list[index]] = int(values_list[index + 1])
                         betawild_list.append(values_list[index])
             index += 1
-        logger.info(result_data)
-        logger.info(betawild_list)
+        logger.info(f"result_data : {result_data}")
+        logger.info(f"betawild_list : {betawild_list}")
         return {"metawilds_data": result_data, "betawild_list": betawild_list}
         # df_data = pd.DataFrame(all_values, columns=columns)
         # print(df_data)

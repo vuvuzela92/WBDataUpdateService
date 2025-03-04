@@ -32,7 +32,7 @@ class SalesTable:
 
     async def get_group_data(self, day):
         day_format = datetime.datetime.strptime(day, "%Y-%m-%d").date()
-        logger.info(day_format)
+        logger.info(f"day_format : {day_format}")
         #  to_char("date", 'DD.MM') другой формат
         query = f"""
             SELECT article_id, sum (price_with_disc) as sum_pwd, count(article_id) as count_sales, "date" 

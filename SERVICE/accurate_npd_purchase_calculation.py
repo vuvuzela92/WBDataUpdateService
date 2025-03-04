@@ -35,7 +35,7 @@ class AccurateNetProfitPurchaseCalculationService:
                                                                           date=date)
             logger.info("актуализированы данные в бд таблицы accurate_npd_purchase_calculation")
         except KeyError as e:
-            logger.exception("add_data_in_db_psql_purchase_calculation, KeyError", e)
+            logger.exception(f"add_data_in_db_psql_purchase_calculation, KeyError {e}")
 
     async def update_purchase_calculation_data(self):
         gs_pc_service = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().ORDERS_SHEET,

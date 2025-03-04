@@ -64,8 +64,8 @@ class CommissionTariffs:
                     return result_commission_data
 
         except (aiohttp.ClientError, aiohttp.ClientResponseError, Exception) as e:
-            logger.info(response_result)
-            logger.exception(e)
+            logger.info(f"response_result : {response_result}")
+            logger.exception(f"Error : {e}")
             return None
 
     def get_tariffs_box_from_marketplace(self, date: datetime.date.today() = datetime.date.today()) -> dict or None:
@@ -109,5 +109,5 @@ class CommissionTariffs:
                         else:
                             return None
         except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-            logger.exception(e)
+            logger.exception(f"Error : {e}")
             return None

@@ -168,6 +168,6 @@ class AccurateNetProfitDataService:
                                 data_to_update.append(
                                     (table_string_id, 0))
 
-                logger.info(data_to_update)
+                logger.info(f"data_to_update : {data_to_update}")
                 await accurate_net_profit_data.update_data_by_id(update_data=data_to_update)
                 logger.info("Данные в бд по заказам в таблице accurate_net_profit_data обновлены")

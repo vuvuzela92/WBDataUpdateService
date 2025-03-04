@@ -61,7 +61,7 @@ class ListOfCardsContent:
                         break
             except Exception as e:
                 time.sleep(60)
-                logger.exception(e)
+                logger.exception(f"Error : {e}")
                 continue
             request_wb = response.json()
             for card in request_wb["cards"]:
@@ -217,7 +217,7 @@ class ListOfCardsContent:
                 json_obj["settings"]["cursor"].update(update_data)
         logger.info(f"account: {account} len(card_result_for_match): {len(card_result_for_match)}")
         logger.info("Невалидные артикулы в запросе:")
-        logger.info(nm_ids_list_for_edit)
+        logger.info(f"nm_ids_list_for_edit : {nm_ids_list_for_edit}")
         return card_result_for_match
 
     async def get_all_list_of_cards_async(self, limit: int = 100,

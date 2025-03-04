@@ -35,7 +35,7 @@ class Service:
     async def update_price_discount_data(self):
         card_data_service = CardDataService()
         price_discount_data_to_update = await card_data_service.get_price_discount_data()
-        logger.info(f"price_discount_data_to_update {price_discount_data_to_update}")
+        logger.info(f"price_discount_data_to_update : {price_discount_data_to_update}")
 
         gs_connect_orders_table = PCGoogleSheet(
             spreadsheet=Setting().SPREADSHEET,
@@ -94,7 +94,7 @@ class Service:
                          current_time)
                     )
                 except KeyError as e:
-                    logger.exception(f"Error in -func actualize_card_data_in_db {article} {e}")
+                    logger.exception(f"Error in -func actualize_card_data_in_db {article} : {e}")
         async with Database() as connection:
             async with connection.transaction():
                 card_data_db = CardData(db=connection)
@@ -105,7 +105,6 @@ class Service:
         logger.info(
             f"Обновление состояния данных карточек по всем кабинетам в бд завершено."
             f" Время выполнения: {datetime.datetime.today() - time_start}")
-
 
     async def actualize_net_profit_and_orders_revenues_data(self):
         accurate_npd_service = AccurateNetProfitDataService()
@@ -149,7 +148,7 @@ class Service:
         # Форматируем даты в нужный формат
         yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
         yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
-        #TODO Уточнить по поводу логирования дат
+        # TODO Уточнить по поводу логирования дат
         logger.info(f"yesterday_begin_date : {yesterday_begin_date}")
         logger.info(f"yesterday_end_date : {yesterday_end_date}")
         logger.info(f"start_of_yesterday : {start_of_yesterday.date()}")
@@ -222,19 +221,17 @@ class Service:
             tasks.append(task)
         results = await asyncio.gather(*tasks)
         for res in results:
-            #TODO Уточнить по поводу логирования
-            logger.info(res)
+            logger.info(f"res : {res}")
 
     async def get_data_by_return_goods(self):
         api_tokens = await get_wb_tokens()
         date_to = datetime.datetime.today().date()
         date_from = date_to - datetime.timedelta(days=31)
-        #TODO Уточнить по поводу логирования дат
-        logger.info(date_from)
-        logger.info(date_from)
+        logger.info(f"date_to : {date_to}")
+        logger.info(f"date_from : {date_from}")
         tasks = []
         for account, token in api_tokens.items():
-            logger.info(account)
+            logger.info(f"account : {account}")
             analytics = AnalyticsNMReport(token=token)
             task = asyncio.create_task(analytics.get_return_goods_data(date_from=str(date_from), date_to=str(date_to)))
             tasks.append(task)
@@ -244,16 +241,16 @@ class Service:
         all_count_data = []
         for results in together_result:
             # pprint(results)
-            logger.info("Количество данны:", len(results))
+            logger.info(f"Количество данны: {len(results)}")
             for res in results['report']:
                 # pprint(res)
                 all_statuses.add(res['status'])
                 if res['status'] not in ("Выдано", "В пути в пвз"):
                     all_count_data.append(res)
-        #TODO Уточнить по поводу логирования
-        logger.info(all_count_data)
-        logger.info(all_statuses)
-        logger.info(len(all_count_data))
+        # TODO Уточнить по поводу логирования
+        logger.info(f"all_count_data : {all_count_data}")
+        logger.info(f"all_statuses : {all_statuses}")
+        logger.info(f"len(all_count_data) : {len(all_count_data)}")
 
     async def get_and_add_sopost_data(self):
         """Актуализация данных по закупочной стоимости товаров из таблицы Сопост в БД"""
@@ -297,7 +294,7 @@ class Service:
                 # добавляем результат вычислений в итоговые данные
                 data["logistic_from_wb_wh_to_opp"] = result_log_value
             else:
-                logger.info(article, data)
+                logger.info(f"article : {article}, data : {data}")
         # получение комиссии WB
         subject_commissions = await commission_traffics.get_commission_on_subject_async(subject_names=subject_names)
         for card in merge_json_data.values():
@@ -413,14 +410,15 @@ async def test2():
     await gs_connect.clean_rows_save_formulas()
     logger.info("очистка завершена")
 
+
 # todo перенести в service
 async def add_buyouts_count():
     yesterday = datetime.datetime.today().date() - datetime.timedelta(days=1)
     # 30 дней назад
     thirty_days_ag = yesterday - datetime.timedelta(days=45)
-    #TODO Уточнить по поводу логирования дат
-    logger.info(yesterday)
-    logger.info(thirty_days_ag)
+    # TODO Уточнить по поводу логирования дат
+    logger.info(f"yesterday : {yesterday}")
+    logger.info(f"thirty_days_ag : {thirty_days_ag}")
     # print(yesterday)
     gs_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().BUYOUTS_COUNT_SHEET,
                                spreadsheet=Setting().SPREADSHEET)
@@ -433,7 +431,7 @@ async def add_buyouts_count():
                                                                                         day_end=yesterday)
 
         # pprint(test_result_db)
-        logger.info(len(test_result_db))
+        logger.info(f"len(test_result_db) : {len(test_result_db)}")
         for record in test_result_db:
             nm_id = record['nm_id']
             local_vendor_code = record['local_vendor_code']
@@ -448,8 +446,7 @@ async def add_buyouts_count():
                 }
             result[nm_id][formatted_date] = count_by_sales
 
-    logger.info(result)
-    logger.info(len(result))
+    logger.info(f"result : {result}, len(result) : {len(result)}")
     #     buyouts_count_result = await net_profit_from_sales.get_buyouts_count_by_day(yesterday)
     #     for record in buyouts_count_result:
     #         nm_id = record['nm_id']
@@ -474,6 +471,7 @@ async def add_buyouts_count():
 
     # todo проверка вчерашней даты page'в таблице
 
+
 async def test123():
     service = Service()
     # Актуализируем данные в бд по заказам и выручке в таблицах с чп и воронке продаж. Собираем данные для актуализации их в гугл таблицах
@@ -494,4 +492,3 @@ async def test123():
         creds_json=Setting().CREEDS_FILE_NAME
     )
     await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
-

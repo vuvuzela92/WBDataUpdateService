@@ -90,7 +90,7 @@ class AnalyticsNMReport:
                                 logger.info(f"page : {page}")
                                 break
                             if response.status == 401:
-                                print(f"[ERROR]{account}|RESPONSE STATUS {response.status}", response_result)
+                                logger.info(f"[ERROR]{account}|RESPONSE STATUS {response.status} response_result : {response_result}")
                                 is_next_page = False
                                 break
                             else:
@@ -295,14 +295,14 @@ class AnalyticsWarehouseLimits:
                 response = requests.get(url=url, headers=self.headers, params=params)
                 if response.status_code == 200:
                     result = response.json()["data"]["taskId"]
-                    logger.info("taskId:", result)
+                    logger.info(f"taskId: {result}")
                     break
 
-                logger.info("create_report", response.status_code, "sleep 63 sec")
+                logger.info(f"create_report, {response.status_code}, sleep 63 sec")
                 time.sleep(63)
 
             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-                logger.info(e)
+                logger.info(f"Error : {e}")
                 time.sleep(63)
 
         return result
@@ -315,18 +315,18 @@ class AnalyticsWarehouseLimits:
         for _ in range(10):
             try:
                 response = requests.get(url=url, headers=self.headers, params=task_id)
-                logger.info(response.status_code)
+                logger.info(f"response.status_code : {response.status_code}")
 
                 if response.status_code == 200:
                     result = response.json()
                     break
-                logger.info(response.status_code)
-                logger.info(response.json())
+                logger.info(f"response.status_code : {response.status_code}")
+                logger.info(f"response.json : {response.json()}")
                 await asyncio.sleep(63)
             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-                logger.info(e)
+                logger.info(f"Error : {e}")
                 await asyncio.sleep(63)
             except requests.exceptions.JSONDecodeError as e:
-                logger.info(e, "Нет json ответа в запросе остатков")
+                logger.info(f"Нет json ответа в запросе остатков Error : {e}")
                 break
         return result

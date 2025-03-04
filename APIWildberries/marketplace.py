@@ -203,7 +203,7 @@ class WarehouseMarketplaceWB:
                         break
 
             except Exception as e:
-                logger.exception(e)
+                logger.exception(f"Error : {e}")
 
         return response.json()
 

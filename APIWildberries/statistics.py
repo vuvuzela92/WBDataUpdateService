@@ -35,5 +35,5 @@ class StatisticWB:
                     if response.status == 200:
                         return response_result
                     if response.status == 401:
-                        print("response status code", response.status, response_result)
+                        logger.info(f"response status code {response.status}, response_result : {response_result}")
                         return {}
