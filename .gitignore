@@ -10,3 +10,4 @@ get_sales_data.py
 sales_november.json
 mongo_db_test.py
 add_card_data_in_db.py
+logging/
