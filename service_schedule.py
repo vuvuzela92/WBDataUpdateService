@@ -137,6 +137,7 @@ async def actualize_product_rating_articles():
 
 
 @scheduler.scheduled_job(CronTrigger(hour=7, minute=20, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@log_job
 async def add_data_from_table_by_buyouts():
     sales_service = SalesService()
     net_profit_from_sales = NetProfitFromSalesService()
