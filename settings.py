@@ -31,8 +31,8 @@ class Setting:
     UNIT_ORDERS_COUNT_SHEET: str = os.getenv("UNIT_ORDERS_COUNT_SHEET")
     RATING_URL: str = os.getenv("RATING_URL")
     RATING_BATCH_SIZE: int = int(os.getenv("RATING_BATCH_SIZE"))
-    RATING_SHEET: str = os.getenv("RATING_SHEET")
-    RATING_SPREADSHEET: str = os.getenv("RATING_SPREADSHEET")
+    ASSEMBLY_TASKS_TEST_SHEET: str = os.getenv("ASSEMBLY_TASKS_TEST_SHEET")
+    ASSEMBLY_TASKS_TEST_SPREADSHEET: str = os.getenv("ASSEMBLY_TASKS_TEST_SPREADSHEET")
 
 
 class DBConfig:

@@ -35,8 +35,8 @@ class UnshippingGoods:
         logger.info("Подключение Google таблице и извлечение времени для отслеживания статуса")
         gs_connect = PCGoogleSheet(
             creds_json=settings.CREEDS_FILE_NAME,
-            sheet=settings.RATING_SHEET,
-            spreadsheet=settings.RATING_SPREADSHEET
+            sheet=settings.ASSEMBLY_TASKS_TEST_SHEET,
+            spreadsheet=settings.ASSEMBLY_TASKS_TEST_SPREADSHEET
         ).sheet
         headers = gs_connect.row_values(1)
         try:
