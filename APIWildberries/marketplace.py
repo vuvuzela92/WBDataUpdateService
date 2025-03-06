@@ -161,7 +161,7 @@ class LeftoversMarketplace:
 
                                 break
                 except aiohttp.ClientError as e:
-                    logger.exception(f"Exception {e} sleep 36 sec")
+                    logger.error(f"Exception {e} sleep 36 sec")
                     await asyncio.sleep(36)
 
         return barcodes_quantity
@@ -203,7 +203,7 @@ class WarehouseMarketplaceWB:
                         break
 
             except Exception as e:
-                logger.exception(f"Error : {e}")
+                logger.error(f"Error : {e}")
 
         return response.json()
 
@@ -215,5 +215,5 @@ class WarehouseMarketplaceWB:
                         response_result = await response.json()
                         return response_result
             except aiohttp.ClientError as e:
-                logger.exception(f"Exception {e} sleep 36 sec")
+                logger.error(f"Exception {e} sleep 36 sec")
                 await asyncio.sleep(36)

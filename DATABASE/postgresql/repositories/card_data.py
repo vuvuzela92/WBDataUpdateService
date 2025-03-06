@@ -55,3 +55,10 @@ class CardData:
         SET rating = EXCLUDED.rating;
         """
         await self.db.executemany(query, data)
+
+    async def get_subject_name_to_article(self, article_ids: list):
+        query = """
+        SELECT subject_name, article_id FROM card_data
+        WHERE article_id = ANY($1)
+        """
+        return await self.db.fetch(query, article_ids)

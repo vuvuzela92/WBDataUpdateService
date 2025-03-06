@@ -84,5 +84,5 @@ class AssemblyTaskTable:
                 await self.db.execute(drop_temp_table_query)
 
             except asyncpg.exceptions.PostgresError as e:
-                logger.exception(f'Ошибка при вставке данных: {e}')
+                logger.error(f'Ошибка при вставке данных: {e}')
                 raise  # Re-raise the exception to handle the rollback

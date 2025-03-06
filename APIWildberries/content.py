@@ -61,7 +61,7 @@ class ListOfCardsContent:
                         break
             except Exception as e:
                 time.sleep(60)
-                logger.exception(f"Error : {e}")
+                logger.error(f"Error : {e}")
                 continue
             request_wb = response.json()
             for card in request_wb["cards"]:
@@ -202,7 +202,7 @@ class ListOfCardsContent:
                     # что бы прервать range
                     break
                 except aiohttp.ClientError as e:
-                    logger.exception(f"Exception {e} sleep 63 sec")
+                    logger.error(f"Exception {e} sleep 63 sec")
                     await asyncio.sleep(63)
                     continue
 
@@ -273,7 +273,7 @@ class ListOfCardsContent:
                     # что бы прервать range
                     break
                 except aiohttp.ClientError as e:
-                    logger.exception(f"Exception {e} sleep 63 sec")
+                    logger.error(f"Exception {e} sleep 63 sec")
                     await asyncio.sleep(63)
                     continue
 

@@ -78,5 +78,5 @@ class SalesTable:
             try:
                 await self.db.executemany(query, insert_data)
             except asyncpg.exceptions.UniqueViolationError as e:
-                logger.exception(f"Unique violation error: {e}")
+                logger.error(f"Unique violation error: {e}")
 

@@ -24,7 +24,7 @@ class CostPriceTable:
                     status_by_lvc = None
                     numeric_records.append((local_vendor_code, date_value, purchase_price))
                 except ValueError:
-                    logger.exception(f"значение из таблицы Сопост {value}")
+                    logger.error(f"значение из таблицы Сопост {value}")
                     raise ValueError("Значение должно быть строкой или числом")
 
         # Создание временных таблиц для числовых и текстовых записей

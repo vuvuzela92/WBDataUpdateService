@@ -94,7 +94,7 @@ class Service:
                          current_time)
                     )
                 except KeyError as e:
-                    logger.exception(f"Error in -func actualize_card_data_in_db {article} : {e}")
+                    logger.error(f"Error in -func actualize_card_data_in_db {article} : {e}")
         async with Database() as connection:
             async with connection.transaction():
                 card_data_db = CardData(db=connection)

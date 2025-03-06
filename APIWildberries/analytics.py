@@ -37,7 +37,7 @@ class AnalyticsNMReport:
                             response_result = await response.json()
                             return response_result
             except (aiohttp.ClientError, aiohttp.ClientConnectionError, aiohttp.ConnectionTimeoutError) as e:
-                logger.exception(f"Exception {e} sleep 63 sec")
+                logger.error(f"Exception {e} sleep 63 sec")
                 await asyncio.sleep(63)
 
     async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None):

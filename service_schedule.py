@@ -6,6 +6,7 @@ import datetime
 import pytz
 
 from DATABASE.database import Database
+from SERVICE.unshipping_goods import UnshippingGoods
 from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
 from SERVICE.assembly_task import AssemblyTaskService
 from SERVICE.sales import SalesService
@@ -121,7 +122,7 @@ async def actualize_group_data_by_assembly_task():
         await assembly_task_service.sum_assembly_task_status()
         logger.info(f"Актуализация групповых итоговых данных по сборочным заданиям завершена")
     except Exception as e:
-        logger.exception(f"Ошибка в актуализации групповых итоговых данных по сборочным заданиям: {e}")
+        logger.error(f"Ошибка в актуализации групповых итоговых данных по сборочным заданиям: {e}")
 
 
 @scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
@@ -163,7 +164,7 @@ async def add_data_from_table_by_buyouts():
         await gs_service.clean_rows_save_formulas()
         logger.info("Ячейки в листе Продажи очищены")
     except Exception as e:
-        logger.exception(f"Попытка очистки ячеек в листе Продажи. Неотслеживаемая ошибка: {e}")
+        logger.error(f"Попытка очистки ячеек в листе Продажи. Неотслеживаемая ошибка: {e}")
 
     logger.info("Актуализируем данные по артикулам из листа MAIN в лист ПРОДАЖИ")
 
@@ -187,6 +188,16 @@ async def add_data_from_table_by_buyouts():
         result = await net_profit_from_sales.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
 
     await gs_service.update_revenue_rows(result)
+
+
+@scheduler.scheduled_job(IntervalTrigger(minutes=1), coalesce=True)
+@log_job
+async def update_reshipment_status_assembly_tasks():
+    logger.info(f"Обновлению статуса повторной отгрузки сборочных товаров")
+    current_datetime = datetime.datetime.today()
+    await UnshippingGoods().get_status_unshipping_goods()
+    end_time = datetime.datetime.today() - current_datetime
+    logger.info(f"Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
 
 
 # Запуск асинхронного планировщика

@@ -70,7 +70,7 @@ class ListOfGoodsPricesAndDiscounts:
                             else:
                                 break
                 except (aiohttp.ClientError, aiohttp.ClientResponseError) as e:
-                    logger.exception(f"Exception {e} sleep 36 sec")
+                    logger.error(f"Exception {e} sleep 36 sec")
                     await asyncio.sleep(36)
 
             logger.info("Дошел до условия прерывания бесконечного цикла")
@@ -123,7 +123,7 @@ class ListOfGoodsPricesAndDiscounts:
                             else:
                                 break
                 except (aiohttp.ClientError, aiohttp.ClientResponseError) as e:
-                    logger.exception(f"Exception {e} sleep 36 sec")
+                    logger.error(f"Exception {e} sleep 36 sec")
                     await asyncio.sleep(36)
 
             logger.info("Дошел до условия прерывания бесконечного цикла")
