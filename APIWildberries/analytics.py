@@ -89,7 +89,7 @@ class AnalyticsNMReport:
                                 logger.info(f"is_next_page : {is_next_page}")
                                 logger.info(f"page : {page}")
                                 break
-                            if response.status == 401:
+                            if response.status in (400, 401) or i == 9:
                                 logger.info(f"[ERROR]{account}|RESPONSE STATUS {response.status} response_result : {response_result}")
                                 is_next_page = False
                                 break

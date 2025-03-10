@@ -126,14 +126,16 @@ class Service:
             ready_orders_revenues_data = await orders_revenues.get_all_account_orders_revenues_data_by_day(
                 yesterday_begin_date=yesterday_begin_date,
                 yesterday_end_date=yesterday_end_date)
-            funnel_per_day[str(date_datetime.date())] = ready_orders_revenues_data
-            async with Database() as connection:
-                # актуализация данных по выручке и количеству заказов
-                logger.info("Обновляем данные по воронке продаж в бд orders_revenues таблице")
-                await orders_revenues.update_orders_revenues_data_in_db(orders_revenue_data=ready_orders_revenues_data,
-                                                                        db=connection)
-        await accurate_npd_service.add_data_in_db_psql(net_profit_time=current_time, psql_data_update=funnel_per_day,
-                                                       nm_ids_table_data=articles_net_profits_data)
+            if ready_orders_revenues_data:
+                funnel_per_day[str(date_datetime.date())] = ready_orders_revenues_data
+                async with Database() as connection:
+                    # актуализация данных по выручке и количеству заказов
+                    logger.info("Обновляем данные по воронке продаж в бд orders_revenues таблице")
+                    await orders_revenues.update_orders_revenues_data_in_db(orders_revenue_data=ready_orders_revenues_data,
+                                                                            db=connection)
+            if funnel_per_day:
+                await accurate_npd_service.add_data_in_db_psql(net_profit_time=current_time, psql_data_update=funnel_per_day,
+                                                               nm_ids_table_data=articles_net_profits_data)
 
     async def recalculations_actualize_net_profit_data_and_revenues_orders(self, days_ago):
         """Актуализация данных по выручке с воронки, заказам, поправка чистой прибыли по заказам (accurate_net_profit_data, orders_revenues)"""
