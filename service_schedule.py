@@ -190,14 +190,14 @@ async def add_data_from_table_by_buyouts():
     await gs_service.update_revenue_rows(result)
 
 
-@scheduler.scheduled_job(IntervalTrigger(minutes=1), coalesce=True)
-@log_job
-async def update_reshipment_status_assembly_tasks():
-    logger.info(f"Обновлению статуса повторной отгрузки сборочных товаров")
-    current_datetime = datetime.datetime.today()
-    await UnshippingGoods().get_status_unshipping_goods()
-    end_time = datetime.datetime.today() - current_datetime
-    logger.info(f"Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
+# @scheduler.scheduled_job(IntervalTrigger(minutes=1), coalesce=True)
+# @log_job
+# async def update_reshipment_status_assembly_tasks():
+#     logger.info(f"Обновлению статуса повторной отгрузки сборочных товаров")
+#     current_datetime = datetime.datetime.today()
+#     await UnshippingGoods().get_status_unshipping_goods()
+#     end_time = datetime.datetime.today() - current_datetime
+#     logger.info(f"Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
 
 
 # Запуск асинхронного планировщика
