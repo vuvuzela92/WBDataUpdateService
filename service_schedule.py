@@ -80,8 +80,6 @@ async def actualize_gsheet_data_by_anp_and_orders_revenues():
     await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
 
 
-
-
 @scheduler.scheduled_job(CronTrigger(hour=7, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @log_job
 async def add_data_from_table_by_orders_and_net_profit():
