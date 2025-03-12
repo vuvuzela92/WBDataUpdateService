@@ -3,6 +3,7 @@ import inspect
 import datetime
 from loguru import logger as loguru_logger
 from functools import wraps
+from notification import telegram
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_DIR = os.path.join(BASE_DIR, "logging")
@@ -15,7 +16,6 @@ def get_logger():
     """
     frame = inspect.stack()[1]
     module_name = os.path.splitext(os.path.basename(frame.filename))[0]
-
 
     module_log_dir = os.path.join(LOG_DIR, module_name)
     os.makedirs(module_log_dir, exist_ok=True)
@@ -39,11 +39,9 @@ def log_job(func):
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d")
         job_file = __file__
 
-
         job_log_dir = os.path.join(LOG_DIR, job_name)
         os.makedirs(job_log_dir, exist_ok=True)
         log_filename = os.path.join(job_log_dir, f"{job_name}_{timestamp}.log")
-
 
         filter_func = lambda record: record["extra"].get("job") == job_name
 
@@ -54,7 +52,6 @@ def log_job(func):
             filter=filter_func
         )
 
-
         with loguru_logger.contextualize(job=job_name):
             loguru_logger.info(f"Начало выполнения задачи '{job_name}' в файле {job_file} (время: {timestamp})")
             try:
@@ -63,12 +60,17 @@ def log_job(func):
                 return result
             except Exception as e:
                 loguru_logger.error(f"Ошибка в задаче '{job_name}': {e}")
+                record = {"time": datetime.datetime.now().strftime("%Y-%m-%d at %H:%M:%S"), "level": "ERROR",
+                          "name": func.__module__, "function": func.__name__,
+                          "line": inspect.currentframe().f_back.f_lineno, "message": str(e), }
+                error_message = (f"{record['time']} | {record['level']} | {record['name']}:"
+                                 f" {record['function']}:{record['line']} - {record['message']}")
+                telegram(error_message)
                 raise
             finally:
                 loguru_logger.remove(sink_id)
 
     return wrapper
-
 
 
 app_logger = get_logger()
