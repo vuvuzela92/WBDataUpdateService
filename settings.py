@@ -34,6 +34,9 @@ class Setting:
     ASSEMBLY_TASKS_TEST_SHEET: str = os.getenv("ASSEMBLY_TASKS_TEST_SHEET")
     ASSEMBLY_TASKS_TEST_SPREADSHEET: str = os.getenv("ASSEMBLY_TASKS_TEST_SPREADSHEET")
 
+    TELEGRAM_TOKEN: str = os.getenv("TELEGRAM_TOKEN")
+    TELEGRAM_CHAT_ID: str = os.getenv("TELEGRAM_CHAT_ID")
+
 
 class DBConfig:
     DB_USER: str = os.getenv('DB_USER')
