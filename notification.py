@@ -14,12 +14,12 @@ async def telegram(message):
             params = {"chat_id": f"{chat_id}", "text": message, "parse_mode": 'HTML'}
             async with session.get(url, params=params) as response:
                 await response.read()
-                print(response.status)
+                print("telegram",response.status)
         else:
             for n, x in enumerate(range(0, len(message), 4095), 1):
                 m = message[x:x + 4095]
                 params = {"chat_id": f"{chat_id}", "text": m, "parse_mode": 'HTML'}
                 async with session.get(url, params=params) as response:
                     await response.read()
-                    print(response.status)
+                    print("telegram", response.status)
                 time.sleep(2)
