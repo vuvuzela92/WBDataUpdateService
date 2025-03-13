@@ -22,4 +22,4 @@ async def telegram(message):
                 async with session.get(url, params=params) as response:
                     await response.read()
                     print("telegram", response.status)
-                time.sleep(2)
+                await asyncio.sleep(2)
