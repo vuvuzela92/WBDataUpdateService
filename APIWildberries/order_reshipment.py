@@ -19,6 +19,7 @@ class OrderReshipment:
         self.account: str = account
         self.hours: int = hours
         self.async_client: AsyncHttpClient = AsyncHttpClient(retries=10, delay=63)
+        self.count_not_found_scanDt = 0
 
     @property
     def url_orders(self) -> str:
@@ -216,12 +217,11 @@ class OrderReshipment:
         now = datetime.datetime.now(datetime.timezone.utc)
         threshold = datetime.timedelta(hours=self.hours)
         filtered_data = {}
-        count_error = 0
         for key, value in data.items():
             try:
                 scan_dt = self._parse_datetime(value.get('scanDt'))
                 if not scan_dt:
-                    count_error += 1
+                    self.count_not_found_scanDt += 1
                     logger.warning(f"Нет информации о времени поставки : {key} account : {self.account}")
                     continue
                 time_diff = now - scan_dt
@@ -236,7 +236,6 @@ class OrderReshipment:
             except (TypeError, ValueError) as ex:
                 logger.warning(f"Ошибка при обработке данных для {key}: {ex} account : {self.account}")
                 continue
-        logger.info(f"Количество номеров поставки без времени сканирования {count_error}")
         return filtered_data
 
     @staticmethod
@@ -320,6 +319,7 @@ class OrderReshipment:
             filtered_info = self.filter_data_by_scanDt(full_info, waiting_orders, self.account)
             filtered_info = await self.add_wild_id_to_orders_number(filtered_info)
             filtered_infos.update(filtered_info)
+        logger.warning(f"Количество номеров поставки без времени сканирования {self.count_not_found_scanDt}")
 
     async def main(self) -> Dict[str, Any]:
         """
