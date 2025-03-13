@@ -65,7 +65,7 @@ def log_job(func):
                           "line": inspect.currentframe().f_back.f_lineno, "message": str(e), }
                 error_message = (f"{record['time']} | {record['level']} | {record['name']}:"
                                  f" {record['function']}:{record['line']} - {record['message']}")
-                telegram(error_message)
+                # telegram(error_message)
                 raise
             finally:
                 loguru_logger.remove(sink_id)

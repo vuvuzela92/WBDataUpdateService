@@ -164,6 +164,7 @@ class OrderReshipment:
             Список идентификаторов заказов, статус которых равен "waiting"
         """
         logger.info(f"Получение дополнительной информации о {len(orders)} заказах account : {self.account}")
+
         async def process_batch(batch: List[int]) -> List[int]:
             logger.info(f"Обработка партии из {len(batch)} заказов account : {self.account}")
             params = {"orders": batch}
@@ -215,11 +216,13 @@ class OrderReshipment:
         now = datetime.datetime.now(datetime.timezone.utc)
         threshold = datetime.timedelta(hours=self.hours)
         filtered_data = {}
-
+        count_error = 0
         for key, value in data.items():
             try:
                 scan_dt = self._parse_datetime(value.get('scanDt'))
                 if not scan_dt:
+                    count_error += 1
+                    logger.warning(f"Нет информации о времени поставки : {key} account : {self.account}")
                     continue
                 time_diff = now - scan_dt
                 if time_diff >= threshold:
@@ -233,7 +236,7 @@ class OrderReshipment:
             except (TypeError, ValueError) as ex:
                 logger.warning(f"Ошибка при обработке данных для {key}: {ex} account : {self.account}")
                 continue
-
+        logger.info(f"Количество номеров поставки без времени сканирования {count_error}")
         return filtered_data
 
     @staticmethod
