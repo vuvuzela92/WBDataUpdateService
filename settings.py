@@ -33,7 +33,6 @@ class Setting:
     RATING_BATCH_SIZE: int = int(os.getenv("RATING_BATCH_SIZE"))
     ASSEMBLY_TASKS_TEST_SHEET: str = os.getenv("ASSEMBLY_TASKS_TEST_SHEET")
     ASSEMBLY_TASKS_TEST_SPREADSHEET: str = os.getenv("ASSEMBLY_TASKS_TEST_SPREADSHEET")
-    TOKEN_TEST: str = os.getenv("TOKEN_TEST")
 
     TELEGRAM_TOKEN: str = os.getenv("TELEGRAM_TOKEN")
     TELEGRAM_CHAT_ID: str = os.getenv("TELEGRAM_CHAT_ID")
