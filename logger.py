@@ -19,7 +19,7 @@ async def telegram_sink(message):
             f"{record['time'].strftime('%Y-%m-%d at %H:%M:%S')} | {record['level'].name} | "
             f"{record['name']}:{record['function']}:{record['line']} - {record['message'].replace('<', '').replace('>', '')}"
         )
-        await telegram(error_message)
+        # await telegram(error_message)
 
 
 def get_logger():
