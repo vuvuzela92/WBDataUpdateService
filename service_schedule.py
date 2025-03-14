@@ -1,9 +1,11 @@
 import asyncio
+from apscheduler.events import JobExecutionEvent, EVENT_JOB_ERROR
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 import datetime
 import pytz
+import html
 
 from DATABASE.database import Database
 from SERVICE.unshipping_goods import UnshippingGoods
@@ -14,6 +16,7 @@ from SERVICE.orders_revenues import OrdersRevenuesService
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.net_profit_from_sales import NetProfitFromSalesService
 from SERVICE.product_rating import UpdateRating
+from notification import telegram
 from service import Service
 
 from settings import Setting
@@ -198,8 +201,24 @@ async def update_reshipment_status_assembly_tasks():
     logger.info(f"Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
 
 
-# Запуск асинхронного планировщика
+def job_error_listener(event):
+    job = scheduler.get_job(event.job_id)
+    if job:
+        job_name = job.name if getattr(job, "name", None) else job.func.__name__
+    else:
+        job_name = event.job_id
+
+    error_message = (
+        f"WBDataUpdateService: <b><u>{html.escape(str(job_name.upper()))}</u></b>  "
+        f"{datetime.datetime.now().strftime('%Y-%m-%d at %H:%M:%S')}  ERROR  "
+        f"{html.escape(str(job_name))} - Exception: {html.escape(str(event.exception))}\n"
+        f"Traceback:<blockquote expandable>{html.escape(str(event.traceback))}</blockquote>"
+    )
+    asyncio.create_task(telegram(error_message))
+
+
 async def run_scheduler():
+    scheduler.add_listener(job_error_listener, EVENT_JOB_ERROR)
     scheduler.start()
     try:
         await asyncio.Event().wait()
