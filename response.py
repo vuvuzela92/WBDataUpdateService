@@ -11,7 +11,7 @@ from logger import app_logger as logger
 
 class HttpClient:
 
-    def __init__(self, timeout: int = 10, retries: int = 1, delay: int = 0):
+    def __init__(self, timeout: int = 120, retries: int = 1, delay: int = 0):
         """Инициализирует HttpClient.
         Args:
             timeout: Таймаут для каждого запроса в секундах.
@@ -106,7 +106,7 @@ class HttpClient:
 
 class AsyncHttpClient:
 
-    def __init__(self, timeout: int = 10, retries: int = 1, delay: int = 0):
+    def __init__(self, timeout: int = 120, retries: int = 1, delay: int = 0):
         """Инициализирует AsyncHttpClient.
         Args:
             timeout: Таймаут для каждого запроса в секундах.
