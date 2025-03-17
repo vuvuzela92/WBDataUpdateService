@@ -99,7 +99,8 @@ class Service:
                          card_data.get('subject_name', None), card_data.get('width', None),
                          current_time)
                     )
-                    cost_price = cost_price_model.local_vendor_code.get(card_data['local_vendor_code'], None)  # получение закупочной стоимости
+                    cost_price = cost_price_model.local_vendor_code.get(card_data['local_vendor_code'],
+                                                                        None)  # получение закупочной стоимости
                     percent_by_tax = 8  # 💩плохая реализация #todo перенести данные в бд, вставка от запроса api, вставка значения по умолчанию
                     if cost_price is not None:
                         cost_price = cost_price.purchase_price
@@ -113,7 +114,7 @@ class Service:
                          current_time)
                     )
                 except KeyError as e:
-                    logger.error(f"Error in -func actualize_card_data_in_db {article} : {e}")
+                    logger.warning(f"Error in -func actualize_card_data_in_db {article} : {e}")
         async with Database() as connection:
             async with connection.transaction():
                 card_data_db = CardData(db=connection)
@@ -151,10 +152,12 @@ class Service:
                 async with Database() as connection:
                     # актуализация данных по выручке и количеству заказов
                     logger.info("Обновляем данные по воронке продаж в бд orders_revenues таблице")
-                    await orders_revenues.update_orders_revenues_data_in_db(orders_revenue_data=ready_orders_revenues_data,
-                                                                            db=connection)
+                    await orders_revenues.update_orders_revenues_data_in_db(
+                        orders_revenue_data=ready_orders_revenues_data,
+                        db=connection)
             if funnel_per_day:
-                await accurate_npd_service.add_data_in_db_psql(net_profit_time=current_time, psql_data_update=funnel_per_day,
+                await accurate_npd_service.add_data_in_db_psql(net_profit_time=current_time,
+                                                               psql_data_update=funnel_per_day,
                                                                nm_ids_table_data=articles_net_profits_data)
 
     async def recalculations_actualize_net_profit_data_and_revenues_orders(self, days_ago):

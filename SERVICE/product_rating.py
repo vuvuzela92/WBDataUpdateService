@@ -1,10 +1,10 @@
 import json
 from typing import List, Dict, Any
-import aiohttp
 import asyncio
 from settings import settings
 from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.card_data import CardData
+from response import AsyncHttpClient
 from logger import app_logger as logger
 
 
@@ -24,23 +24,17 @@ class UpdateRating:
         return [article["nm_id"] for article in article_table]
 
     @staticmethod
-    async def url_get_response(session: aiohttp.ClientSession, article: str) -> str | None:
+    async def url_get_response(article: str) -> str | None:
         """Выполняет GET-запрос по-указанному URL и возвращает текст ответа.
         Эта функция использует предоставленную сессию для выполнения GET-запроса к указанному URL-адресу,
          обрабатывая потенциальные ошибки HTTP.
         Args:
-            session: Объект aiohttp.ClientSession.
             article: Артикул для включения в URL.
         Returns:
             Текст ответа в виде строки, если запрос выполнен успешно, или None, если произошла ошибка.
         """
-        try:
-            async with session.get(f"{settings.RATING_URL}{article}") as response:
-                response.raise_for_status()
-                return await response.text()
-        except aiohttp.ClientResponseError as ex:
-            logger.warning(f"Ошибка при получении {article}: {ex}")
-            return None
+        response = await AsyncHttpClient(timeout=120).get(f"{settings.RATING_URL}{article}")
+        return response if response else None
 
     @staticmethod
     async def get_rating_data(response: dict) -> float | None:
@@ -70,15 +64,14 @@ class UpdateRating:
         """
         logger.info(f'Обработка батча из {len(articles)} артикулов')
         results = []
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
-            tasks = [self.url_get_response(session, article) for article in articles]
-            responses = await asyncio.gather(*tasks)
+        tasks = [self.url_get_response(article) for article in articles]
+        responses = await asyncio.gather(*tasks)
 
-            for article, response in zip(articles, responses):
-                if response:
-                    rating = await self.get_rating_data(json.loads(response))
-                    if rating is not None:
-                        results.append({article: rating})
+        for article, response in zip(articles, responses):
+            if response:
+                rating = await self.get_rating_data(json.loads(response))
+                if rating is not None:
+                    results.append({article: rating})
         return results
 
     async def get_ratings(self, articles: List[str]) -> List[Dict[str, float]]:
