@@ -171,6 +171,8 @@ class ListOfCardsContent:
                             response_result = await response.json()
                             # переопределяем количество предоставленное в запросе
                             total = response_result["cursor"]["total"]
+                            if total == 0:
+                                break
                             updated_at = response_result["cursor"]["updatedAt"]
                             cursor_nm_id = response_result["cursor"]["nmID"]
                             for card in response_result["cards"]:
@@ -202,9 +204,13 @@ class ListOfCardsContent:
                     # что бы прервать range
                     break
                 except aiohttp.ClientError as e:
-                    logger.error(f"Exception {e} sleep 63 sec")
+                    logger.warning(f"Exception {e} sleep 63 sec")
                     await asyncio.sleep(63)
                     continue
+                except Exception as e:
+                    logger.warning(f"Exception {e} {account} sleep 36 sec")
+                    logger.warning(f"response {response_result}")
+                    await asyncio.sleep(36)
 
             if total < limit or len(nm_ids_list_for_edit) == 0:
                 logger.info(f"account: {account} total: {total}")
