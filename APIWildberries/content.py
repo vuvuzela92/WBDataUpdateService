@@ -212,7 +212,7 @@ class ListOfCardsContent:
                     logger.warning(f"response {response_result}")
                     await asyncio.sleep(36)
 
-            if total < limit or len(nm_ids_list_for_edit) == 0:
+            if total < limit or len(nm_ids_list_for_edit) == 0: # выход из бесконечного цикла
                 logger.info(f"account: {account} total: {total}")
                 break
             else:

@@ -425,3 +425,6 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
         barcodes_quantity_result.extend(bqs_result)
 
     return {account: barcodes_quantity_result}
+
+
+
