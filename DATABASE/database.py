@@ -12,7 +12,7 @@ class Database:
         self._host = host
         self._port = port
         self._pool = None
-        self._max_size = 90
+        self._max_size = 15
         self._min_size = 5
 
     async def connect(self):

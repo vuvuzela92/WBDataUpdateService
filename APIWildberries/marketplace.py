@@ -1,11 +1,10 @@
 import asyncio
 import datetime
 import time
-
 import requests
 import aiohttp
-
 from logger import app_logger as logger
+from response import AsyncHttpClient, parse_json
 
 
 class Wildberries:
@@ -29,29 +28,22 @@ class AssemblyTasksMarketplaceWB:
             "Authorization": self.token,
             'Content-Type': 'application/json'
         }
+        self.async_client = AsyncHttpClient(retries=10, delay=63)
 
     async def get_actually_info_by_assembly_tasks(self, date_from):
         dt = datetime.datetime.strptime(date_from, '%Y-%m-%d')
         timestamp = int(dt.timestamp())
         logger.info(f"timestamp : {timestamp}")
         next_params = 0
-        params = {
-            "limit": 1000,
-            "next": 0,
-            "dateFrom": timestamp
-        }
+        params = {"limit": 1000, "next": 0, "dateFrom": timestamp}
         orders = []
         while True:
-            for i in range(10):
-                async with aiohttp.ClientSession() as session:
-                    async with session.get(headers=self.headers, url=self.url, params=params) as response:
-                        if response.status == 200:
-                            response_json = await response.json()
-                            next_params = response_json['next']
-                            if next_params != 0:
-                                orders.extend(response_json['orders'])
-                            params['next'] = next_params
-                            break
+            response = await self.async_client.get(headers=self.headers, url=self.url, params=params)
+            response_json = parse_json(response)
+            next_params = response_json['next']
+            if next_params != 0:
+                orders.extend(response_json['orders'])
+            params['next'] = next_params
 
             if next_params == 0:
                 break

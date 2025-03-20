@@ -16,7 +16,6 @@ def get_logger():
     frame = inspect.stack()[1]
     module_name = os.path.splitext(os.path.basename(frame.filename))[0]
 
-
     module_log_dir = os.path.join(LOG_DIR, module_name)
     os.makedirs(module_log_dir, exist_ok=True)
 
@@ -39,11 +38,9 @@ def log_job(func):
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d")
         job_file = __file__
 
-
         job_log_dir = os.path.join(LOG_DIR, job_name)
         os.makedirs(job_log_dir, exist_ok=True)
         log_filename = os.path.join(job_log_dir, f"{job_name}_{timestamp}.log")
-
 
         filter_func = lambda record: record["extra"].get("job") == job_name
 
@@ -53,8 +50,6 @@ def log_job(func):
             level="INFO",
             filter=filter_func
         )
-
-
         with loguru_logger.contextualize(job=job_name):
             loguru_logger.info(f"Начало выполнения задачи '{job_name}' в файле {job_file} (время: {timestamp})")
             try:
@@ -62,13 +57,12 @@ def log_job(func):
                 loguru_logger.info(f"Задача '{job_name}' завершена успешно")
                 return result
             except Exception as e:
-                loguru_logger.error(f"Ошибка в задаче '{job_name}': {e}")
+                loguru_logger.exception(f"Ошибка в задаче '{job_name}': {e}")
                 raise
             finally:
                 loguru_logger.remove(sink_id)
 
     return wrapper
-
 
 
 app_logger = get_logger()

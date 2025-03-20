@@ -7,6 +7,16 @@ class CostPriceTable:
     def __init__(self, db):
         self.db = db
 
+    async def get_current_data(self):
+        query = '''
+        SELECT DISTINCT ON (local_vendor_code) 
+        *
+        FROM cost_price
+        ORDER BY local_vendor_code, created_at DESC;'''
+
+        result = await self.db.fetch(query=query)
+        return result
+
     async def insert_new_data(self, data):
         # текущий день
         date_value = datetime.datetime.today().date()
@@ -75,12 +85,3 @@ class CostPriceTable:
         await self.db.execute('DROP TABLE temp_numeric')
         await self.db.execute('DROP TABLE temp_text')
 
-    async def get_current_data(self):
-        query = '''
-        SELECT DISTINCT ON (local_vendor_code) 
-        *
-        FROM cost_price
-        ORDER BY local_vendor_code, created_at DESC;'''
-
-        result = await self.db.fetch(query=query)
-        return result
