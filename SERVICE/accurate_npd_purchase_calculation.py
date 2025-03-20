@@ -47,7 +47,7 @@ class AccurateNetProfitPurchaseCalculationService:
         if gs_pc_service.check_last_day_header_from_table(yesterday):
             gs_pc_service.shift_revenue_by_orders_headers(day=yesterday)
             logger.info(f"Добавлен новый заголовок: {yesterday}")
-        logger.info("Актуализируем данные по продажам из бд в лист Расчет от заказов")
+        logger.info("Актуализируем данные по заказам из бд в лист Расчет от заказов")
 
         async with Database() as connection:
             purchase_calculation_table = AccurateNetProfitPCTable(db=connection)
