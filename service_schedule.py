@@ -1,31 +1,31 @@
+import html
+import pytz
 import asyncio
-from apscheduler.events import JobExecutionEvent, EVENT_JOB_ERROR
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
+import datetime
+
+from apscheduler.events import EVENT_JOB_ERROR
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-import datetime
-import pytz
-import html
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from DATABASE.database import Database
-from SERVICE.unshipping_goods import UnshippingGoods
-from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
-from SERVICE.assembly_task import AssemblyTaskService
-from SERVICE.sales import SalesService
-from SERVICE.orders_revenues import OrdersRevenuesService
-from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
-from SERVICE.net_profit_from_sales import NetProfitFromSalesService
-from SERVICE.product_rating import UpdateRating
-from notification import telegram
 from service import Service
+from notification import telegram
+from SERVICE.sales import SalesService
+from DATABASE.database import Database
+from SERVICE.product_rating import UpdateRating
+from SERVICE.unshipping_goods import UnshippingGoods
+from SERVICE.assembly_task import AssemblyTaskService
+from SERVICE.orders_revenues import OrdersRevenuesService
+from SERVICE.net_profit_from_sales import NetProfitFromSalesService
+from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
+from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 
 from settings import Setting
 from utils import net_profit_calculation
-
 from logger import log_job, app_logger as logger
 
+
 # Создаем экземпляр асинхронного планировщика
-# scheduler = AsyncIOScheduler()
 scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
 
 

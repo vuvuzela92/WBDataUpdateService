@@ -1,10 +1,8 @@
 import asyncio
 import datetime
-import time
-
 import aiohttp
-import requests
 from logger import app_logger as logger
+from response import AsyncHttpClient, parse_json, HttpClient
 
 
 class Analytics:
@@ -17,28 +15,15 @@ class AnalyticsNMReport:
         self.url = "https://seller-analytics-api.wildberries.ru/api/v2/nm-report/{}"
         self.headers = {
             "Authorization": self.token,
-            'Content-Type': 'application/json'
-        }
+            'Content-Type': 'application/json'}
+        self.async_client = AsyncHttpClient(retries=10, delay=63)
 
     async def get_return_goods_data(self, date_from, date_to):
         url = "https://seller-analytics-api.wildberries.ru/api/v1/analytics/goods-return"
-
-        params = {
-            "dateFrom": date_from,
-            "dateTo": date_to
-        }
-
-        for i in range(10):
-            try:
-                async with aiohttp.ClientSession() as session:
-                    async with session.get(url=url, headers=self.headers, params=params, timeout=250) as response:
-                        logger.info(f"response status : {response.status}")
-                        if response.status == 200:
-                            response_result = await response.json()
-                            return response_result
-            except (aiohttp.ClientError, aiohttp.ClientConnectionError, aiohttp.ConnectionTimeoutError) as e:
-                logger.error(f"Exception {e} sleep 63 sec")
-                await asyncio.sleep(63)
+        self.async_client.timeout = 250
+        params = {"dateFrom": date_from, "dateTo": date_to}
+        response = await self.async_client.get(url=url, headers=self.headers, params=params)
+        return parse_json(response)
 
     async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None):
         result_data = {}
@@ -84,13 +69,15 @@ class AnalyticsNMReport:
                                             "cancel_sum_rub": selected_period["cancelSumRub"],
                                         }}
                                     )
-                                is_next_page = response_result["data"]["isNextPage"]  # если True - while будет продолжен
+                                is_next_page = response_result["data"][
+                                    "isNextPage"]  # если True - while будет продолжен
                                 page += 1
                                 logger.info(f"is_next_page : {is_next_page}")
                                 logger.info(f"page : {page}")
                                 break
                             if response.status in (400, 401) or i == 9:
-                                logger.info(f"[ERROR]{account}|RESPONSE STATUS {response.status} response_result : {response_result}")
+                                logger.info(
+                                    f"[ERROR]{account}|RESPONSE STATUS {response.status} response_result : {response_result}")
                                 is_next_page = False
                                 break
                             else:
@@ -101,232 +88,28 @@ class AnalyticsNMReport:
                     pass
         return result_data
 
-    # async def get_last_days_revenue(self, nm_ids: list, begin_date: datetime, end_date: datetime, step: int = 20,
-    #                                 account=None, orders_db_ad=False):
-    #     """По методу есть ограничения на 3 запроса в минуту и в 20 nmID за запрос.
-    #         По умолчанию передаются даты последнего (вчерашнего) дня
-    #     """
-    #     url = self.url.format("detail/history")
-    #     result_data = {}
-    #     orders_data_for_database = {}
-    #     for_db_all_data = {}
-    #     for start in range(0, len(nm_ids), step):
-    #         nm_ids_part = nm_ids[start: start + step]
-    #
-    #         json_data = {
-    #             "nmIDs": nm_ids_part,
-    #             "period": {
-    #                 "begin": str(begin_date),
-    #                 "end": str(end_date)
-    #             },
-    #             "timezone": "Europe/Moscow",
-    #             "aggregationLevel": "day"
-    #         }
-    #
-    #         for i in range(10):
-    #             try:
-    #                 async with aiohttp.ClientSession() as session:
-    #                     async with session.post(url=url, headers=self.headers, json=json_data, timeout=250) as response:
-    #                         if response.status == 200:
-    #                             response_result = await response.json()
-    #                             for data in response_result["data"]:
-    #                                 nm_id_from_data = data["nmID"]
-    #
-    #                                 for history_data in data["history"]:
-    #                                     history_date = history_data['dt']
-    #                                     if history_data['dt'] not in for_db_all_data.keys():
-    #                                         for_db_all_data.update({history_date: {}})
-    #                                     for_db_all_data[history_date].update({nm_id_from_data: history_data})
-    #
-    #                                 revenue_by_dates = {}
-    #                                 orders_by_dates = {}
-    #                                 for nm_id_history in data["history"]:
-    #                                     date_object = datetime.datetime.strptime(nm_id_history["dt"], "%Y-%m-%d")
-    #                                     output_date = date_object.strftime("%d-%m-%Y")
-    #                                     output_date_by_orders_db = date_object.strftime("%d.%m")
-    #                                     revenue_by_dates[output_date] = nm_id_history["ordersSumRub"]
-    #                                     orders_by_dates[output_date_by_orders_db] = nm_id_history["ordersCount"]
-    #                                 result_data[nm_id_from_data] = revenue_by_dates
-    #                                 orders_data_for_database[nm_id_from_data] = orders_by_dates
-    #                             break
-    #                         else:
-    #                             logger.info(f"account:{account}|Превышен лимит запросов:error {response.status}",
-    #                                   "повторение", i)
-    #                             await asyncio.sleep(63)
-    #
-    #             except aiohttp.ClientError as e:
-    #                 logger.info(f"aiohttp.ClientError: {e}", "повторение", i)
-    #                 await asyncio.sleep(63)
-    #
-    #             except asyncio.TimeoutError:
-    #                 logger.info(f"account:{account}|Превышен лимит запросов:error asyncio.TimeoutError",
-    #                       "повторение", i)
-    #                 await asyncio.sleep(63)
-    #
-    #     # if orders_db_ad:
-    #     #     # добавляем в БД данные по количеству заказов за определенный день
-    #     #     add_orders_data_in_database(orders_data_for_database)
-    #
-    #     # plogger.info(for_db_all_data)
-    #     return {"result_data": result_data, "all_data": for_db_all_data}
-
-    # async def get_last_week_revenue(self, nm_ids, week_count):
-    #     weeks = get_last_weeks_dates(last_week_count=week_count)
-    #     url = self.url.format("detail")
-    #     result_data = {}
-    #     page = 1
-    #     for key_dates, dates in weeks.items():
-    #         while True:
-    #             json_data = {
-    #                 "nmIDs": nm_ids,
-    #                 "timezone": "Europe/Moscow",
-    #                 "period": {
-    #                     "begin": dates["Start"],
-    #                     "end": dates["End"]
-    #                 },
-    #                 "orderBy": {
-    #                     "field": "ordersSumRub",
-    #                     "mode": "asc"
-    #                 },
-    #                 "page": page
-    #             }
-    #             for _ in range(10):
-    #                 try:
-    #                     async with aiohttp.ClientSession() as session:
-    #                         async with session.post(url=url, headers=self.headers, json=json_data) as response:
-    #                             response_data = await response.json()
-    #                             for card in response_data["data"]["cards"]:
-    #                                 if card["nmID"] not in result_data.keys():
-    #                                     result_data[card["nmID"]] = {}
-    #                                 result_data[card["nmID"]].update({
-    #                                     key_dates: card["statistics"]["selectedPeriod"]["ordersSumRub"]
-    #                                 })
-    #                             break
-    #                 except (aiohttp.ClientError, Exception) as e:
-    #                     logger.info(e)
-    #
-    #             if response_data["data"]["isNextPage"] is False:
-    #                 # если нет следующей страницы, цикл должен остановиться
-    #                 page = 1
-    #                 break
-    #
-    #             page += 1
-    #
-    #     return result_data
-
-
-#
-# class AnalyticsWarehouseLimits:
-#     def __init__(self, token):
-#         self.url = "https://seller-analytics-api.wildberries.ru/api/v1/warehouse_remains"
-#         self.headers = {
-#             "Authorization": token,
-#             'Content-Type': 'application/json'
-#         }
-#
-#     def create_report(self):
-#         logger.info("create_report")
-#         """Создает и возвращает taskId для остатков по баркодам"""
-#         result = None
-#         url = self.url
-#         params = {
-#             "groupByBarcode": True
-#         }
-#         for _ in range(10):
-#             try:
-#                 response = requests.get(url=url, headers=self.headers, params=params)
-#                 if response.status_code == 200:
-#                     result = response.json()["data"]["taskId"]
-#                     logger.info("taskId:",result)
-#                     break
-#
-#                 logger.info("create_report", response.status_code, "sleep 63 sec")
-#                 time.sleep(63)
-#
-#             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-#                 logger.info(e)
-#                 time.sleep(63)
-#
-#         return result
-#
-#     def check_data_by_task_id(self, task_id):
-#         time.sleep(10)
-#
-#         url = f"https://seller-analytics-api.wildberries.ru/api/v1/warehouse_remains/tasks/{task_id}/download"
-#         result = {}
-#         for _ in range(10):
-#             try:
-#                 response = requests.get(url=url, headers=self.headers, params=task_id)
-#                 logger.info(response.status_code)
-#
-#                 if response.status_code == 200:
-#                     result = response.json()
-#                     break
-#                 logger.info(response.status_code)
-#                 logger.info(response.json())
-#                 time.sleep(63)
-#             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-#                 logger.info(e)
-#                 time.sleep(63)
-#             except requests.exceptions.JSONDecodeError as e:
-#                 logger.info(e,"Нет json ответа в запросе остатков")
-#                 break
-#         return result
-
 
 class AnalyticsWarehouseLimits:
     def __init__(self, token):
         self.url = "https://seller-analytics-api.wildberries.ru/api/v1/warehouse_remains"
         self.headers = {
             "Authorization": token,
-            'Content-Type': 'application/json'
-        }
+            'Content-Type': 'application/json'}
+        self.sync_client = HttpClient(retries=10, delay=63)
 
     def create_report(self):
         logger.info("create_report")
         """Создает и возвращает taskId для остатков по баркодам"""
-        result = None
         url = self.url
-        params = {
-            "groupByBarcode": True
-        }
-        for _ in range(10):
-            try:
-                response = requests.get(url=url, headers=self.headers, params=params)
-                if response.status_code == 200:
-                    result = response.json()["data"]["taskId"]
-                    logger.info(f"taskId: {result}")
-                    break
-
-                logger.info(f"create_report, {response.status_code}, sleep 63 sec")
-                time.sleep(63)
-
-            except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-                logger.info(f"Error : {e}")
-                time.sleep(63)
-
-        return result
+        params = {"groupByBarcode": True}
+        response = self.sync_client.get(url=url, headers=self.headers, params=params)
+        response_json = parse_json(response)
+        return response_json["data"]["taskId"]
 
     async def check_data_by_task_id(self, task_id):
         await asyncio.sleep(10)
-
+        #TODO метод асинхронный а запрос синхронный
         url = f"https://seller-analytics-api.wildberries.ru/api/v1/warehouse_remains/tasks/{task_id}/download"
-        result = {}
-        for _ in range(10):
-            try:
-                response = requests.get(url=url, headers=self.headers, params=task_id)
-                logger.info(f"response.status_code : {response.status_code}")
-
-                if response.status_code == 200:
-                    result = response.json()
-                    break
-                logger.info(f"response.status_code : {response.status_code}")
-                logger.info(f"response.json : {response.json()}")
-                await asyncio.sleep(63)
-            except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-                logger.info(f"Error : {e}")
-                await asyncio.sleep(63)
-            except requests.exceptions.JSONDecodeError as e:
-                logger.info(f"Нет json ответа в запросе остатков Error : {e}")
-                break
-        return result
+        response = self.sync_client.get(url=url, headers=self.headers, params=task_id)
+        response_json = parse_json(response)
+        return response_json if response_json else {}

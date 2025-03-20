@@ -81,6 +81,7 @@ class Service:
         to_update_article = []
         to_update_unit_economics = []
         current_time = datetime.datetime.today()
+
         async with Database() as db:
             async with db.acquire() as conn:
                 cost_price = await CostPriceTable(db=conn).get_current_data()
