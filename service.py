@@ -81,9 +81,9 @@ class Service:
         to_update_article = []
         to_update_unit_economics = []
         current_time = datetime.datetime.today()
-        async with Database() as connection:
+        async with Database() as db:
             async with db.acquire() as conn:
-                cost_price = await CostPriceTable(db=connection).get_current_data()
+                cost_price = await CostPriceTable(db=conn).get_current_data()
                 cost_price_model = CostPriceDBContainer(cost_price)  # получение закупочной стоимости по wild
         for results in together_results:
             for article, card_data in results.items():
@@ -116,7 +116,7 @@ class Service:
                     )
                 except KeyError as e:
                     logger.warning(f"Error in -func actualize_card_data_in_db {article} : {e}")
-        async with Database() as connection:
+        async with Database() as db:
             async with db.acquire() as connection:
                 async with connection.transaction():
                     card_data_db = CardData(db=connection)
