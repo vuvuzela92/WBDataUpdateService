@@ -20,8 +20,7 @@ def retry_on_quota_exceeded(max_retries=10, delay=60):
                 try:
                     return func(*args, **kwargs)
                 except gspread.exceptions.APIError as e:
-                    logger.error(f"Error : {e}")
-                    logger.info("time sleep 60 sec [сработал декоратор]")
+                    logger.warning(f"Error: {e} | time sleep 60 sec [сработал декоратор]")
                     time.sleep(delay)
                     retries += 1
             logger.info("Не удалось выполнить операцию после нескольких попыток.")
@@ -40,8 +39,7 @@ def retry_on_quota_exceeded_async(max_retries=10, delay=60):
                 try:
                     return await func(*args, **kwargs)
                 except gspread.exceptions.APIError as e:
-                    logger.error(f"Error : {e}")
-                    logger.info(f"Async sleep {delay} sec [сработал декоратор]")
+                    logger.warning(f"Error: {e} | Async sleep {delay} sec [сработал декоратор]")
                     await asyncio.sleep(delay)
                     retries += 1
             logger.info("Не удалось выполнить операцию после нескольких попыток.")
@@ -70,9 +68,7 @@ class PCGoogleSheet:
                 spreadsheet = self.client.open(self.spreadsheet)
                 return spreadsheet.worksheet(sheet)
             except (gspread.exceptions.APIError, requests.exceptions.ConnectionError) as e:
-                logger.info(f"Время на данный момент : {datetime.now()}")
-                logger.error(f"Error : {e}")
-                logger.info("time sleep 60 sec")
+                logger.warning(f"Error: {e} | Время: {datetime.now()} | Time sleep: 60 sec")
                 time.sleep(60)
         logger.info("Не удалось подключиться к Google Sheets после 10 попыток.")
         raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
@@ -438,7 +434,7 @@ class PCGoogleSheet:
             logger.error(f"Error : {e}")
             # Handle rate limit errors by waiting and retrying
             if 'Rate Limit Exceeded' in str(e):
-                time.sleep(60)  # Wait for a minute
+                await asyncio.sleep(60)  # Wait for a minute
                 self.sheet.update(range_to_clear, empty_values)
             else:
                 raise e
@@ -620,7 +616,7 @@ class PCGoogleSheet:
         try:
             header_index = headers.index(header_id)
         except ValueError as e:
-            logger.error(f"Error : {e}")
+            logger.warning(f"Error : {e}")
             logger.info(f"Заголовок '{header_id}' не найден в таблице.")
             return
 

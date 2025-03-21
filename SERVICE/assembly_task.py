@@ -132,7 +132,7 @@ class AssemblyTaskService:
                 await gs_connect.add_current_time(current_time=current_time)
                 logger.info(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET}, лист Сводка(auto) обновлены")
             except Exception as e:
-                logger.error(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET}")
+                logger.warning(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET}")
 
             try:
                 gs_connect2 = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
@@ -142,7 +142,7 @@ class AssemblyTaskService:
                 await gs_connect2.add_current_time(current_time=current_time)
                 logger.info(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET2}, лист Сводка(auto) обновлены")
             except Exception as e:
-                logger.error(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET2}")
+                logger.warning(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET2}")
 
     async def last_current_assembly_tasks(self):
         # не используется

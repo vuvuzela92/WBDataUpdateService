@@ -1,12 +1,5 @@
-import asyncio
-import json
-import time
-
-import aiohttp
-import requests
-from aiohttp import ClientSession
-
 from logger import app_logger as logger
+from response import AsyncHttpClient, parse_json
 
 
 class PricesAndDiscounts:
@@ -26,8 +19,8 @@ class ListOfGoodsPricesAndDiscounts:
 
         self.headers = {
             "Authorization": self.token,
-            'Content-Type': 'application/json'
-        }
+            'Content-Type': 'application/json'}
+        self.async_client = AsyncHttpClient(retries=10, delay=63)
 
     async def get_log_for_nm_ids_async(self, filter_nm_ids, account=None) -> dict:
         """Получение цен и скидок по совпадению с nmID"""
@@ -37,45 +30,21 @@ class ListOfGoodsPricesAndDiscounts:
         offset = 0
         limit = 1000
         while True:
-            params = {
-                "limit": limit,
-                "offset": offset,
-            }
-
-            for i in range(1, 10):
-                try:
-                    async with ClientSession() as session:
-                        async with session.get(url, headers=self.headers, params=params) as response:
-                            response_result = await response.json()
-                            logger.info(f"get_log_for_nm_ids status - {response.status}")
-                            if "data" in response_result:
-                                if response_result['data'] is not None:
-                                    for card in response_result["data"]["listGoods"]:
-                                        if card["nmID"] in nm_ids:
-                                            nm_ids_list[card["nmID"]] = {
-                                                "price": card["sizes"][0]["price"],
-                                                "discount": card["discount"]
-                                            }
-                                            nm_ids.remove(card["nmID"])
-                                    break
-                                else:
-                                    break
-                            elif len(response_result) == 0:
-                                break
-                            elif response.status == 429:
-                                logger.info(f"nm_ids : {nm_ids}")
-                                logger.info(f"попытка: {i} sleep 10 sec")
-                                await asyncio.sleep(10)
-                                continue
-                            else:
-                                break
-                except (aiohttp.ClientError, aiohttp.ClientResponseError) as e:
-                    logger.error(f"Exception {e} sleep 36 sec")
-                    await asyncio.sleep(36)
-
+            params = {"limit": limit, "offset": offset, "account": account}
+            response = await self.async_client.get(url=url, headers=self.headers, params=params)
+            response_result = parse_json(response)
+            if "data" in response_result:
+                if response_result['data'] is not None:
+                    for card in response_result["data"]["listGoods"]:
+                        if card["nmID"] in nm_ids:
+                            nm_ids_list[card["nmID"]] = {
+                                "price": card["sizes"][0]["price"],
+                                "discount": card["discount"]
+                            }
+                            nm_ids.remove(card["nmID"])
             logger.info("Дошел до условия прерывания бесконечного цикла")
             logger.info(f"offset {offset}")
-            if len(nm_ids) == 0 or i == 9 or "data" not in response_result or response_result['data'] is None or \
+            if len(nm_ids) == 0 or "data" not in response_result or response_result['data'] is None or \
                     response_result["data"]["listGoods"] is None or len(response_result["data"]["listGoods"]) == 0:
                 logger.info("прерывание бесконечного цикла")
                 # для того что бы прервать бесконечный цикл
@@ -94,41 +63,19 @@ class ListOfGoodsPricesAndDiscounts:
         offset = 0
         limit = 1000
         while True:
-            params = {
-                "limit": limit,
-                "offset": offset,
-            }
-
-            for i in range(1, 10):
-                try:
-                    async with ClientSession() as session:
-                        async with session.get(url, headers=self.headers, params=params) as response:
-                            response_result = await response.json()
-                            if "data" in response_result:
-                                if response_result['data'] is not None:
-                                    for card in response_result["data"]["listGoods"]:
-                                        nm_ids_list[card["nmID"]] = {
-                                            "price": card["sizes"][0]["price"],
-                                            "discount": card["discount"]
-                                        }
-                                    break
-                                else:
-                                    break
-                            elif len(response_result) == 0:
-                                break
-                            elif response.status == 429:
-                                logger.info(f"попытка: {i} sleep 10 sec")
-                                await asyncio.sleep(10)
-                                continue
-                            else:
-                                break
-                except (aiohttp.ClientError, aiohttp.ClientResponseError) as e:
-                    logger.error(f"Exception {e} sleep 36 sec")
-                    await asyncio.sleep(36)
-
+            params = {"limit": limit, "offset": offset, }
+            response = await self.async_client.get(url=url, headers=self.headers, params=params)
+            response_result = parse_json(response)
+            if "data" in response_result:
+                if response_result['data'] is not None:
+                    for card in response_result["data"]["listGoods"]:
+                        nm_ids_list[card["nmID"]] = {
+                            "price": card["sizes"][0]["price"],
+                            "discount": card["discount"]
+                        }
             logger.info("Дошел до условия прерывания бесконечного цикла")
             logger.info(f"offset: {offset}")
-            if i == 9 or "data" not in response_result or response_result['data'] is None or \
+            if "data" not in response_result or response_result['data'] is None or \
                     response_result["data"]["listGoods"] is None or len(response_result["data"]["listGoods"]) == 0:
                 logger.info("прерывание бесконечного цикла")
                 # для того что бы прервать бесконечный цикл
