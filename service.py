@@ -82,8 +82,9 @@ class Service:
         to_update_unit_economics = []
         current_time = datetime.datetime.today()
         async with Database() as connection:
-            cost_price = await CostPriceTable(db=connection).get_current_data()
-            cost_price_model = CostPriceDBContainer(cost_price)  # получение закупочной стоимости по wild
+            async with db.acquire() as conn:
+                cost_price = await CostPriceTable(db=connection).get_current_data()
+                cost_price_model = CostPriceDBContainer(cost_price)  # получение закупочной стоимости по wild
         for results in together_results:
             for article, card_data in results.items():
                 try:
@@ -116,16 +117,18 @@ class Service:
                 except KeyError as e:
                     logger.warning(f"Error in -func actualize_card_data_in_db {article} : {e}")
         async with Database() as connection:
-            async with connection.transaction():
-                card_data_db = CardData(db=connection)
-                article = ArticleTable(db=connection)
-                unit_economics = UnitEconomicsTable(db=connection)
-                await article.update_article_data(data=to_update_article)
-                await card_data_db.update_card_data(data=to_update_card_data)
-                await unit_economics.update_data(data=to_update_unit_economics)
-        logger.info(
-            f"Обновление состояния данных карточек по всем кабинетам в бд завершено."
-            f" Время выполнения: {datetime.datetime.today() - time_start}")
+            async with db.acquire() as connection:
+                async with connection.transaction():
+                    card_data_db = CardData(db=connection)
+                    article = ArticleTable(db=connection)
+                    unit_economics = UnitEconomicsTable(db=connection)
+                    await article.update_article_data(data=to_update_article)
+                    await card_data_db.update_card_data(data=to_update_card_data)
+                    await unit_economics.update_data(data=to_update_unit_economics)
+            logger.info(
+                f"Обновление состояния данных карточек по всем кабинетам в бд завершено."
+                f" Время выполнения: {datetime.datetime.today() - time_start}")
+
 
     async def actualize_net_profit_and_orders_revenues_data(self):
         accurate_npd_service = AccurateNetProfitDataService()
@@ -298,7 +301,7 @@ class Service:
 
         task1 = wb_api_content.get_list_of_cards_async(nm_ids_list=articles, limit=100, account=account)
         # task1 = wb_api_content.get_all_list_of_cards_async(account=account) # получение всех карточек
-        task2 = wb_api_price_and_discount.get_log_for_nm_ids_async(filter_nm_ids=articles)
+        task2 = wb_api_price_and_discount.get_log_for_nm_ids_async(filter_nm_ids=articles, account=account)
         task3 = commission_traffics.get_tariffs_box_from_marketplace_async()
 
         card_from_nm_ids_filter, goods_nm_ids, current_tariffs_data = await asyncio.gather(task1, task2, task3)
@@ -423,3 +426,6 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
         barcodes_quantity_result.extend(bqs_result)
 
     return {account: barcodes_quantity_result}
+
+
+

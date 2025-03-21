@@ -159,6 +159,7 @@ class ListOfCardsContent:
                 if len(nm_ids_list_for_edit) == 0:
                     break
             if total < limit or len(nm_ids_list_for_edit) == 0:
+
                 logger.info(f"account: {account} total: {total}")
                 break
             else:
