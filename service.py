@@ -1,10 +1,12 @@
 import datetime
 import asyncio
+from pprint import pprint
 
 from DATABASE.postgresql.models.cost_price import CostPriceDBContainer
 from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
 from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.card_data import CardData
+from DATABASE.postgresql.repositories.current_stocks_quantity import CurrentStocksQuantity
 from DATABASE.postgresql.repositories.unit_economics import UnitEconomicsTable
 from SERVICE.accurate_net_profit_data import AccurateNetProfitDataService
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
@@ -34,10 +36,154 @@ from logger import app_logger as logger
 
 class Service:
 
+    async def add_in_db_actually_data_by_qty(self):
+        logger.info(f"[INFO] {datetime.datetime.now()} актуализируем данные по остаткам в BD Postgresql")
+        # получение баркодов и артикулов из бд
+        async with Database() as db:
+            async with db.acquire() as connection:
+                lk_barcodes_articles = await CardData(db=connection).get_lk_barcodes_articles()
+
+        lk_barcodes_articles = CardData.lk_barcodes_articles_dict(lk_barcodes_articles)
+
+        # получаем настроечный лист из гугл таблицы
+        gs_connect_warehouses_info = await PCGoogleSheet(
+            spreadsheet=Setting().UNIT_SPREADSHEET,
+            sheet=Setting().WAREHOUSE_INFO_LIST,
+            creds_json=Setting().CREEDS_FILE_NAME).get_warehouses_info()
+
+        #  со всех кабинетов получаем состояние по остаткам
+        logger.info(f"warehouse_info : {gs_connect_warehouses_info}")
+        tasks_qty = []
+        tasks_virtual_qty = []
+        tokens = await get_wb_tokens()
+        for account, data in lk_barcodes_articles.items():
+            token = tokens[account.capitalize()]
+            task = asyncio.create_task(
+                self.get_qty_data_by_account(account=account, data=data, warehouses_info=gs_connect_warehouses_info,
+                                             token=token))
+            tasks_qty.append(task)
+            task_2 = asyncio.create_task(
+                self.get_actually_virtual_qty(account=account, data=data, token=token)
+            )
+            tasks_virtual_qty.append(task_2)
+        together_qty_result = await asyncio.gather(*tasks_qty, return_exceptions=True)
+        together_virtual_qty_result = await asyncio.gather(*tasks_virtual_qty, return_exceptions=True)
+        articles_qty_wb = {}  # результат данных по отслеживаемым регионам\складам
+        untracked_warehouses = {}  # результат данных по неотслеживаемым складам и сумма остаток
+        for tr in together_qty_result:
+            articles_qty_wb.update(tr['articles_qty_wb'])
+            for key, value in tr['untracked_warehouses'].items():
+                # untracked_warehouses[key] = untracked_warehouses.get(key, 0) + value
+                if key not in untracked_warehouses:
+                    untracked_warehouses[key] = {"ОСТАТКИ": value}
+                untracked_warehouses[key]["ОСТАТКИ"] += value
+
+        virtual_qty_data = {}
+        for tr_virtual in together_virtual_qty_result:
+            virtual_qty_data.update(tr_virtual)
+
+        merge_qty_data = merge_dicts(articles_qty_wb, virtual_qty_data)
+        pprint(merge_qty_data)
+        data_to_update = []
+        current_time = datetime.datetime.today()
+
+        for article, quantity_data in merge_qty_data.items():
+            barcode = quantity_data.pop('barcode')
+            for quantity_type, quantity in quantity_data.items():
+                data_to_update.append(
+                    (article, barcode, quantity_type, quantity, current_time)
+                )
+        # # запись данных в бд
+        async with Database() as db:
+            async with db.acquire() as connection:
+                current_stocks_quantity = CurrentStocksQuantity(db=connection)
+                await current_stocks_quantity.update_quantity_data(data=data_to_update)
+        #166953424
+        pprint(data_to_update)
+        pprint(len(data_to_update))
+
+    async def get_qty_data_by_account(self, account, data, token, warehouses_info):
+        wh_analytics = AnalyticsWarehouseLimits(token=token)
+
+        barcodes_set = set(data.keys())  # баркоды по аккаунту с таблицы
+        articles_qty_wb = {}
+        untracked_warehouses = {}
+        task_id = await wh_analytics.create_report()
+        wb_warehouse_qty = await wh_analytics.check_data_by_task_id(task_id=task_id)
+
+        if task_id is not None and len(wb_warehouse_qty) > 0:
+            if wb_warehouse_qty:  # собираем остатки со складов WB
+                return self.get_articles_qty_wb(account=account, barcodes_set=barcodes_set, wb_warehouse_qty=wb_warehouse_qty,
+                                                warehouses_info=warehouses_info, data=data)
+        return {"articles_qty_wb": articles_qty_wb, "untracked_warehouses": untracked_warehouses}
+
+    @staticmethod
+    def get_articles_qty_wb(wb_warehouse_qty, barcodes_set, data, warehouses_info, account):
+        articles_qty_wb = {}
+        untracked_warehouses = {}
+        for qty_data in wb_warehouse_qty:
+            try:  # почему-то начал отображать в данные по артикулам без ключа barcode
+                if qty_data['barcode'] in barcodes_set:
+                    barcode = qty_data['barcode']
+                    article = data[barcode]
+                    articles_qty_wb[article] = {
+                        "ФБО": 0,
+                        "Центральный": None,
+                        "Южный": None,
+                        "Северо-Кавказский": None,
+                        "Приволжский": None,
+                        "barcode": barcode
+                    }
+                    warehouses = qty_data['warehouses']
+
+                    if len(warehouses) > 1:
+                        for wh_data in warehouses:
+                            warehouse_name = wh_data["warehouseName"]
+                            if warehouse_name == "Всего находится на складах":
+                                articles_qty_wb[article]['ФБО'] += wh_data['quantity']
+
+                            if warehouse_name in warehouses_info:
+                                region_name_by_warehouse = warehouses_info[wh_data["warehouseName"]]
+
+                                if articles_qty_wb[article][region_name_by_warehouse] is None:
+                                    articles_qty_wb[article][region_name_by_warehouse] = 0
+                                articles_qty_wb[article][region_name_by_warehouse] += wh_data["quantity"]
+                            else:
+                                # сбор данных по остаткам складов которые не отслеживаются по регионам
+                                if warehouse_name in ("Всего находится на складах", "В пути возвраты на склад WB",
+                                                      "В пути до получателей"):
+                                    continue
+                                if warehouse_name not in untracked_warehouses:
+                                    untracked_warehouses[warehouse_name] = 0
+                                untracked_warehouses[warehouse_name] += wh_data["quantity"]
+            except KeyError as e:
+                logger.error(e)
+                logger.info(account)
+                logger.info(qty_data)
+        return {"articles_qty_wb": articles_qty_wb, "untracked_warehouses": untracked_warehouses}
+
+    async def get_actually_virtual_qty(self, account, data: dict, token):
+        articles_qty_data = {}
+        warehouses = WarehouseMarketplaceWB(token=token)
+        barcodes_quantity = LeftoversMarketplace(token=token)
+
+        for warehouse_id in warehouses.get_account_warehouse():
+            bqs_result = barcodes_quantity.get_amount_from_warehouses(
+                warehouse_id=warehouse_id['id'],
+                barcodes=list(data.keys()))
+
+            for qty_data in bqs_result:
+                barcode = qty_data['Баркод']
+                qty = qty_data['остаток']
+                article = data.get(barcode, None)
+                if article is not None:
+                    articles_qty_data[article] = {"ФБС": qty, "barcode":barcode}
+        return articles_qty_data
+
     async def update_price_discount_data(self):
         card_data_service = CardDataService()
         price_discount_data_to_update = await card_data_service.get_price_discount_data()
-        logger.info(f"price_discount_data_to_update : {price_discount_data_to_update}")
+        logger.info(f"price_discount_data_to_update : {price_discount_data_to_update[:10]} \n<........>")
 
         gs_connect_orders_table = PCGoogleSheet(
             spreadsheet=Setting().SPREADSHEET,
@@ -128,7 +274,6 @@ class Service:
             logger.info(
                 f"Обновление состояния данных карточек по всем кабинетам в бд завершено."
                 f" Время выполнения: {datetime.datetime.today() - time_start}")
-
 
     async def actualize_net_profit_and_orders_revenues_data(self):
         accurate_npd_service = AccurateNetProfitDataService()
@@ -306,7 +451,7 @@ class Service:
 
         card_from_nm_ids_filter, goods_nm_ids, current_tariffs_data = await asyncio.gather(task1, task2, task3)
 
-        merge_json_data = await merge_dicts(goods_nm_ids, card_from_nm_ids_filter)
+        merge_json_data = merge_dicts(goods_nm_ids, card_from_nm_ids_filter)
 
         subject_names = set()  # итог всех полученных с карточек предметов
         for article, data in merge_json_data.items():
@@ -426,6 +571,3 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
         barcodes_quantity_result.extend(bqs_result)
 
     return {account: barcodes_quantity_result}
-
-
-

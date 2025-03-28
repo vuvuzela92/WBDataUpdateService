@@ -62,3 +62,24 @@ class CardData:
         WHERE article_id = ANY($1)
         """
         return await self.db.fetch(query, article_ids)
+
+    async def get_lk_barcodes_articles(self):
+        query = """
+        SELECT a.account, cd.article_id, cd.barcode FROM article as a
+        JOIN card_data as cd ON a.nm_id = cd.article_id;
+        """
+        result = await self.db.fetch(query)
+        return result
+
+    @staticmethod
+    def lk_barcodes_articles_dict(data: list):
+        result_data = {}
+        for record in data:
+            account = record['account']
+            article_id = int(record['article_id'])
+            barcode = str(record['barcode'])
+            if None not in (article_id, account, barcode):
+                if account not in result_data:
+                    result_data[account] = {}
+                result_data[account].update({barcode: article_id})
+        return result_data

@@ -29,6 +29,15 @@ from logger import log_job, app_logger as logger
 scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
 
 
+@scheduler.scheduled_job(IntervalTrigger(minutes=5), coalesce=True)
+@log_job
+async def actualize_actually_data_by_qty():
+    """Актуализация в бд данных по ценам и скидкам"""
+    logger.info("Актуализация в бд данных по ценам и скидкам")
+    service = Service()
+    await service.add_in_db_actually_data_by_qty()
+
+
 @scheduler.scheduled_job(IntervalTrigger(minutes=20), coalesce=True)
 @log_job
 async def actualize_price_discount_data():
