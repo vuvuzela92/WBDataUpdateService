@@ -33,7 +33,7 @@ scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_inst
 @log_job
 async def actualize_actually_data_by_qty():
     """Актуализация в бд данных по ценам и скидкам"""
-    logger.info("Актуализация в бд данных по ценам и скидкам")
+    logger.info("Актуализация в бд данных по состоянию остатков")
     service = Service()
     await service.add_in_db_actually_data_by_qty()
 

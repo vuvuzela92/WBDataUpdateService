@@ -83,7 +83,6 @@ class Service:
             virtual_qty_data.update(tr_virtual)
 
         merge_qty_data = merge_dicts(articles_qty_wb, virtual_qty_data)
-        pprint(merge_qty_data)
         data_to_update = []
         current_time = datetime.datetime.today()
 
@@ -99,8 +98,7 @@ class Service:
                 current_stocks_quantity = CurrentStocksQuantity(db=connection)
                 await current_stocks_quantity.update_quantity_data(data=data_to_update)
         #166953424
-        pprint(data_to_update)
-        pprint(len(data_to_update))
+        logger.info(f"{len(data_to_update)}: строк для обновления в бд по остаткам")
 
     async def get_qty_data_by_account(self, account, data, token, warehouses_info):
         wh_analytics = AnalyticsWarehouseLimits(token=token)
