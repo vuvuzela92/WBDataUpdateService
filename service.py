@@ -181,7 +181,7 @@ class Service:
     async def update_price_discount_data(self):
         card_data_service = CardDataService()
         price_discount_data_to_update = await card_data_service.get_price_discount_data()
-        logger.info(f"price_discount_data_to_update : {price_discount_data_to_update[:10]} \n<........>")
+        logger.info(f"len_data: {len(price_discount_data_to_update)}")
 
         gs_connect_orders_table = PCGoogleSheet(
             spreadsheet=Setting().SPREADSHEET,
