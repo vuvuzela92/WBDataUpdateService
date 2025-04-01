@@ -2,7 +2,7 @@ import asyncpg
 
 
 class CurrentStocksQuantity:
-    """Таблица card_data
+    """Таблица current_stocks_quantity
         id
         article_id
         quantity_type

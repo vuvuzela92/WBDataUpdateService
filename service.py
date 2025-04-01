@@ -6,6 +6,7 @@ from DATABASE.postgresql.models.cost_price import CostPriceDBContainer
 from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
 from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.card_data import CardData
+from DATABASE.postgresql.repositories.current_real_fbs_stocks_qty import CurrentRealFbsStocksQuantity
 from DATABASE.postgresql.repositories.current_stocks_quantity import CurrentStocksQuantity
 from DATABASE.postgresql.repositories.unit_economics import UnitEconomicsTable
 from SERVICE.accurate_net_profit_data import AccurateNetProfitDataService
@@ -35,6 +36,17 @@ from logger import app_logger as logger
 
 
 class Service:
+    async def actualize_data_by_real_stocks_qty(self):
+        start = datetime.datetime.today()
+        gs_stocks_data = await PCGoogleSheet(
+            spreadsheet=Setting().UNIT_SPREADSHEET,
+            sheet=Setting().FBS_REAL_STOCKS_QTY_SHEET,
+            creds_json=Setting().CREEDS_FILE_NAME).get_wild_stocks_data()
+        async with Database() as db:
+            async with db.acquire() as connection:
+                current_real_fbs_stocks_qty = CurrentRealFbsStocksQuantity(db=connection)
+                await current_real_fbs_stocks_qty.update_data(gs_stocks_data)
+        print(datetime.datetime.today() - start)
 
     async def add_in_db_actually_data_by_qty(self):
         logger.info(f"[INFO] {datetime.datetime.now()} актуализируем данные по остаткам в BD Postgresql")
@@ -97,7 +109,6 @@ class Service:
             async with db.acquire() as connection:
                 current_stocks_quantity = CurrentStocksQuantity(db=connection)
                 await current_stocks_quantity.update_quantity_data(data=data_to_update)
-        #166953424
         logger.info(f"{len(data_to_update)}: строк для обновления в бд по остаткам")
 
     async def get_qty_data_by_account(self, account, data, token, warehouses_info):
@@ -175,7 +186,7 @@ class Service:
                 qty = qty_data['остаток']
                 article = data.get(barcode, None)
                 if article is not None:
-                    articles_qty_data[article] = {"ФБС": qty, "barcode":barcode}
+                    articles_qty_data[article] = {"ФБС": qty, "barcode": barcode}
         return articles_qty_data
 
     async def update_price_discount_data(self):

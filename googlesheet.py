@@ -74,6 +74,33 @@ class PCGoogleSheet:
         raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
 
     @retry_on_quota_exceeded_async()
+    async def get_wild_stocks_data(self) -> list[tuple]:
+        all_data = self.sheet.get_all_values()
+        current_datetime = datetime.today()
+        headers = all_data[1]
+        try:
+            wild_idx = headers.index('wild')
+            ostatok_idx = headers.index('Остаток')
+        except ValueError as e:
+            raise Exception(f'Отсутствует необходимый столбец: {e}')
+
+        df = pd.DataFrame(all_data[2:], columns=headers)
+
+        # Оптимизированное преобразование данных
+        df['Остаток'] = pd.to_numeric(df['Остаток'], errors='coerce')
+        df['Остаток'] = df['Остаток'].where(
+            df['Остаток'].apply(lambda x: x.is_integer() if pd.notna(x) else False),
+            None
+        ).astype(pd.Int64Dtype())
+
+        # Фильтрация и преобразование в список кортежей
+        result = [
+            (row['wild'], int(row['Остаток']) if pd.notna(row['Остаток']) else None, current_datetime) for _, row in df.dropna(subset=['wild']).iterrows()
+        ]
+
+        return result
+
+    @retry_on_quota_exceeded_async()
     async def get_warehouses_info(self) -> dict:
         """ Получить данные по региональным разделениям складов"""
 
@@ -89,9 +116,6 @@ class PCGoogleSheet:
                 result_dict_data[wh_name] = reg_name
 
         return result_dict_data
-
-
-
 
     @retry_on_quota_exceeded()
     def check_last_day_header_from_table(self, header):

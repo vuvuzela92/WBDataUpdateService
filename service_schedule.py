@@ -24,9 +24,15 @@ from settings import Setting
 from utils import net_profit_calculation
 from logger import log_job, app_logger as logger
 
-
 # Создаем экземпляр асинхронного планировщика
 scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
+
+
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=33, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+async def actualize_data_by_real_stocks_qty():
+    """Актуализация информации по 'фактическим' остаткам. Зависим от метода actualize_assembly_tasks_by_wild_from_table """
+    service = Service()
+    await service.actualize_data_by_real_stocks_qty()
 
 
 @scheduler.scheduled_job(IntervalTrigger(minutes=5), coalesce=True)
