@@ -112,9 +112,9 @@ class AnalyticsWarehouseLimits:
 
     async def create_report(self):
         import requests
+
         logger.info("create_report")
         """Создает и возвращает taskId для остатков по баркодам"""
-        result = None
         url = self.url
         params = {
             "groupByBarcode": True,
@@ -143,6 +143,7 @@ class AnalyticsWarehouseLimits:
 
 
 
+
     #
     # async def check_data_by_task_id(self, task_id):
     #     await asyncio.sleep(10)
@@ -153,7 +154,7 @@ class AnalyticsWarehouseLimits:
     #     return response_json if response_json else {}
     async def check_data_by_task_id(self, task_id):
         await asyncio.sleep(10)
-
+        #TODO метод асинхронный а запрос синхронный
         url = f"https://seller-analytics-api.wildberries.ru/api/v1/warehouse_remains/tasks/{task_id}/download"
         result = {}
         for _ in range(10):
@@ -180,3 +181,4 @@ class AnalyticsWarehouseLimits:
                 logger.exception(f"[ERROR] {e}")
                 break
         return result
+
