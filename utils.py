@@ -52,7 +52,7 @@ def convert_to_moscow_date(dt_str):
     return dt_moscow
 
 
-async def merge_dicts(d1, d2):
+def merge_dicts(d1, d2):
     result = {}
     for key in d1.keys() | d2.keys():
         result[key] = dict(ChainMap({}, d1.get(key, {}), d2.get(key, {})))

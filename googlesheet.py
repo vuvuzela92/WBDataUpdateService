@@ -73,6 +73,26 @@ class PCGoogleSheet:
         logger.info("Не удалось подключиться к Google Sheets после 10 попыток.")
         raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
 
+    @retry_on_quota_exceeded_async()
+    async def get_warehouses_info(self) -> dict:
+        """ Получить данные по региональным разделениям складов"""
+
+        region_headers = ["Центральный", "Приволжский", "Южный", "Северо-Кавказский"]
+        warehouses_by_region = self.sheet.get_all_records(
+            expected_headers=region_headers)
+        result_dict_data = {}
+        df_war_by_reg = pandas.DataFrame(warehouses_by_region)
+
+        for reg_name in region_headers:
+            warehouse_names = df_war_by_reg[reg_name].tolist()
+            for wh_name in warehouse_names:
+                result_dict_data[wh_name] = reg_name
+
+        return result_dict_data
+
+
+
+
     @retry_on_quota_exceeded()
     def check_last_day_header_from_table(self, header):
         headers = self.sheet.row_values(1)
