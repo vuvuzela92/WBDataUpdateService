@@ -109,10 +109,9 @@ class AnalyticsWarehouseLimits:
     #     response_json = parse_json(response)
     #     return response_json["data"]["taskId"]
 
-
     async def create_report(self):
         import requests
-
+        # TODO: Синхронный запрос в WB
         logger.info("create_report")
         """Создает и возвращает taskId для остатков по баркодам"""
         url = self.url
@@ -126,23 +125,16 @@ class AnalyticsWarehouseLimits:
                 if response.status_code == 200:
                     result = response.json()["data"]["taskId"]
                     logger.info(f"taskId: {result}")
-                    break
+                    return result
 
                 logger.info(f"create_report {response.status_code} sleep 63 sec")
                 await asyncio.sleep(63)
 
             except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
-                logger.exception(f"create_report [ERROR] {e} sleep 63 sec")
+                logger.error(f"create_report [ERROR] {e} sleep 63 sec")
                 await asyncio.sleep(63)
 
         return result
-
-
-
-
-
-
-
 
     #
     # async def check_data_by_task_id(self, task_id):
@@ -154,15 +146,12 @@ class AnalyticsWarehouseLimits:
     #     return response_json if response_json else {}
     async def check_data_by_task_id(self, task_id):
         await asyncio.sleep(10)
-        #TODO метод асинхронный а запрос синхронный
         url = f"https://seller-analytics-api.wildberries.ru/api/v1/warehouse_remains/tasks/{task_id}/download"
         result = {}
         for _ in range(10):
             try:
                 async with aiohttp.ClientSession() as session:
                     async with session.get(url=url, headers=self.headers, params=task_id) as response:
-                        # response = requests.get(url=url, headers=self.headers, params=task_id)
-                        # print(response.status_code)
                         response_json = await response.json()
 
                         logger.info(response.status)
@@ -172,13 +161,11 @@ class AnalyticsWarehouseLimits:
                         logger.info(f"{response.status} time sleep 36")
                         logger.info(response_json)
                         await asyncio.sleep(36)
-            # except (requests.exceptions.ConnectionError, requests.exceptions.HTTPError) as e:
             except (aiohttp.ClientError, aiohttp.ClientConnectionError, aiohttp.ClientResponseError) as e:
-                logger.exception(e)
-                await asyncio.sleep(63)
+                logger.error(e)
+                await asyncio.sleep(36)
             # except requests.exceptions.JSONDecodeError as e:
             except Exception as e:
                 logger.exception(f"[ERROR] {e}")
                 break
         return result
-
