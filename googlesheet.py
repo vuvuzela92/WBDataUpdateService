@@ -73,6 +73,33 @@ class PCGoogleSheet:
         logger.info("Не удалось подключиться к Google Sheets после 10 попыток.")
         raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
 
+    def get_article_managers(self):
+        all_data = self.sheet.get_all_values()
+        headers = all_data[0]
+        try:
+            wild_idx = headers.index('Артикул')
+            ostatok_idx = headers.index('Реклама')
+        except ValueError as e:
+            raise Exception(f'Отсутствует необходимый столбец: {e}')
+
+        df = pd.DataFrame(all_data[1:], columns=headers)
+
+        # Оптимизированное преобразование данных
+        df['Артикул'] = pd.to_numeric(df['Артикул'], errors='coerce')
+        df['Артикул'] = df['Артикул'].where(
+            df['Артикул'].apply(lambda x: x.is_integer() if pd.notna(x) else False),
+            None
+        ).astype(pd.Int64Dtype())
+
+        # Фильтрация и преобразование в список кортежей
+        result = [
+            (row['Артикул'], row['Реклама'], row['Название'])  # Добавляем значение "Реклама"
+            for _, row in df.dropna(subset=['Артикул']).iterrows()
+            if row['Реклама'] != "" or row['Название']  # Пропускаем строки, где "Реклама" является пустой строкой
+        ]
+
+        return result
+
     @retry_on_quota_exceeded_async()
     async def get_wild_stocks_data(self) -> list[tuple]:
         all_data = self.sheet.get_all_values()

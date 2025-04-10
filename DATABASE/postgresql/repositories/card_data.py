@@ -21,9 +21,18 @@ class CardData:
     def __init__(self, db):
         self.db = db
 
+    async def update_managers(self, data):
+        query = """
+            UPDATE card_data
+            SET manager = $2,
+                local_card_name = $3
+            WHERE article_id = $1;
+        """
+        await self.db.executemany(query, data)
+
     async def get_card_data(self):
         query = """
-        SELECT * FROM card_data"""
+        SELECT * FROM card_data;"""
         result = await self.db.fetch(query)
         return result
 

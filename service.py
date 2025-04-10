@@ -36,6 +36,20 @@ from logger import app_logger as logger
 
 
 class Service:
+
+    async def actualize_manager_bindings(self):
+        """Актуализация информации по привязанным к артикулу менеджеров: не участвует в авто-актуализации"""
+        gs_connect = PCGoogleSheet(
+            spreadsheet=Setting().UNIT_SPREADSHEET,
+            sheet=Setting().UNIT_SHEET,
+            creds_json=Setting().CREEDS_FILE_NAME)
+        article_managers = gs_connect.get_article_managers()
+        pprint(article_managers)
+        async with Database() as db:
+            async with db.acquire() as conn:
+                card_data = CardData(conn)
+                await card_data.update_managers(data=article_managers)
+
     async def actualize_data_by_real_stocks_qty(self):
         start = datetime.datetime.today()
         gs_stocks_data = await PCGoogleSheet(
