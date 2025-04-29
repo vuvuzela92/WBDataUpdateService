@@ -23,7 +23,7 @@ class StatusAssemblyTaskTable:
             select a.local_vendor_code,
         COUNT(*) AS total_rows,
         COUNT(CASE
-                  WHEN wb_status IN ('canceled', 'canceled_by_client', 'declined_by_client', 'defect')
+                  WHEN wb_status IN ('canceled', 'declined_by_client')
                   THEN 1
                   ELSE NULL
               END) AS canceled_count
