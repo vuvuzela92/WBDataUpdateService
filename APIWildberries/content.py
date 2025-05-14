@@ -130,6 +130,8 @@ class ListOfCardsContent:
             response = await self.async_client.post(url, headers=self.headers, json=json_obj)
             response_result = parse_json(response)
             total = response_result["cursor"]["total"]
+            if total == 0:
+                break
             updated_at = response_result["cursor"]["updatedAt"]
             cursor_nm_id = response_result["cursor"]["nmID"]
             for card in response_result["cards"]:
@@ -179,7 +181,7 @@ class ListOfCardsContent:
         card_result_for_match = {}
         json_obj = {"settings": {"cursor": {"limit": limit}, "filter": {"withPhoto": -1}}}
         # данные для пагинации списков с карточками
-        #TODO Нужны ли данные переменные?
+        # TODO Нужны ли данные переменные?
         total = 1
         updated_at = None
         cursor_nm_id = None

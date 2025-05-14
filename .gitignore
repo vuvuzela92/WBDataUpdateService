@@ -11,3 +11,5 @@ sales_november.json
 mongo_db_test.py
 add_card_data_in_db.py
 logging/
+add_orders_revenues_data_in_db.py
+Воронка_2024_may.csv
