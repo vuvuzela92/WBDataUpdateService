@@ -406,29 +406,68 @@ class PCGoogleSheet:
         self.sheet.batch_update(updates)
         logger.info(f"Актуализированы данные по '{table_id}'")
 
+    # async def get_cost_price_by_articles(self):
+    #     data = self.sheet.get_all_records()
+    #     pd_data = pandas.DataFrame(data)
+    #     headers = list(data[0].keys())
+    #
+    #     index_p = 26  # "AA"
+    #     index_r = 28  # "AC"
+    #     # Получаем названия заголовков по индексам
+    #     header_p = headers[index_p]
+    #     header_r = headers[index_r]
+    #     tax_and_percent = {
+    #         'tax': header_r,
+    #         'percent': header_p
+    #     }
+    #     pd_data['Стоимость в закупке (руб.)'] = pd_data['Стоимость в закупке (руб.)'].replace('\xa0', '',
+    #                                                                                           regex=True)
+    #     empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
+    #     # Удаляем строки, содержащие пустые значения в столбце 'A'
+    #     df_filter = pd_data[
+    #         ~pd_data['Артикул'].isin(empty_values) & ~pd_data['Стоимость в закупке (руб.)'].isin(empty_values)]
+    #
+    #     cost_price_by_article = dict(zip(df_filter['Артикул'], df_filter['Стоимость в закупке (руб.)'].astype(int)))
+    #     return {"cost_price_by_article": cost_price_by_article, "tax_and_percent": tax_and_percent}
+
     async def get_cost_price_by_articles(self):
         data = self.sheet.get_all_records()
         pd_data = pandas.DataFrame(data)
         headers = list(data[0].keys())
 
-        index_p = 26  # "AA"
-        index_r = 28  # "AC"
-        # Получаем названия заголовков по индексам
-        header_p = headers[index_p]
-        header_r = headers[index_r]
-        tax_and_percent = {
-            'tax': header_r,
-            'percent': header_p
-        }
-        pd_data['Стоимость в закупке (руб.)'] = pd_data['Стоимость в закупке (руб.)'].replace('\xa0', '',
-                                                                                              regex=True)
-        empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
-        # Удаляем строки, содержащие пустые значения в столбце 'A'
-        df_filter = pd_data[
-            ~pd_data['Артикул'].isin(empty_values) & ~pd_data['Стоимость в закупке (руб.)'].isin(empty_values)]
+        # Индексы и названия колонок
+        article_col = 'Артикул'
+        cost_col = 'Стоимость в закупке (руб.)'
+        percent_col_index = 26  # "AA"
+        tax_col_index = 28  # "AC"
 
-        cost_price_by_article = dict(zip(df_filter['Артикул'], df_filter['Стоимость в закупке (руб.)'].astype(int)))
-        return {"cost_price_by_article": cost_price_by_article, "tax_and_percent": tax_and_percent}
+        header_r = headers[tax_col_index]
+        # Получаем названия заголовков по индексам
+        percent_col = headers[percent_col_index]
+        tax_col = headers[tax_col_index]
+
+        # Очищаем данные
+        pd_data[cost_col] = pd_data[cost_col].replace('\xa0', '', regex=True)
+
+        empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
+
+        # Фильтруем данные
+        df_filter = pd_data[
+            ~pd_data[article_col].isin(empty_values) &
+            ~pd_data[cost_col].isin(empty_values)
+            ]
+
+        # Создаем словарь с данными для каждого артикула
+        result = {}
+        for _, row in df_filter.iterrows():
+            article = row[article_col]
+            result[article] = {
+                'cost_price': int(row[cost_col]),
+                'percent': row[percent_col],
+                'tax': int(header_r)
+            }
+
+        return result
 
     async def get_purchase_cost_from_sopost(self):
         data = self.sheet.get_all_records(expected_headers=['wild', 'Стоимость в закупке (руб.)'])

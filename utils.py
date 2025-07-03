@@ -317,21 +317,22 @@ def subtract_percentage(number, percentage):
 
 
 async def net_profit_calculation(sheet_data, db_data):
+    """ sheet_data = {455215595: {'cost_price': 1150, 'percent': 17, 'tax': 6}}"""
     # old
     # Сумма заказов - (сумма заказов/100*(процент по условиям + налог)) - (стоимость в закупе * на количество заказов)
     # new
     # (сумма заказов - (сумма заказов / 100 * процент по условиям)) = N -->
     # --> N - ( N / 100 * налог ) - (стоимость в закупе * на количество заказов)
-    tax = int(sheet_data['tax_and_percent']['tax'])
-    percent = int(sheet_data['tax_and_percent']['percent'])
-    cost_price_by_article = sheet_data['cost_price_by_article']
+    # tax = int(sheet_data['tax_and_percent']['tax'])
+    # percent = int(sheet_data['tax_and_percent']['percent'])
+    # cost_price_by_article = sheet_data['cost_price_by_article']
     result_data = []
     # article_id, date, count_by_sales, sum_by_sales, percent_by_conditions, tax, cost_in_purchase, result_net_profit
     for article, data in db_data.items():
-        if article in cost_price_by_article:
+        if article in sheet_data:
             # if article not in result_data:
-            n = data['sum_pwd'] - (data['sum_pwd'] / 100 * percent)
-            result_np = n - (n / 100 * tax) - (cost_price_by_article[article] * data['sales_count'])
+            n = data['sum_pwd'] - (data['sum_pwd'] / 100 * sheet_data[article]['percent'])
+            result_np = n - (n / 100 * sheet_data[article]['tax']) - (sheet_data[article]['cost_price'] * data['sales_count'])
             result_data.append({
                 "article_id": article,
                 "date": str(data['date']),
@@ -343,9 +344,9 @@ async def net_profit_calculation(sheet_data, db_data):
                 # "result_net_profit": round(result_np)
                 "count_by_sales": data['sales_count'],
                 "sum_by_sales": data['sum_pwd'],
-                "percent_by_conditions": percent,
-                "tax": tax,
-                "cost_in_purchase": cost_price_by_article[article],
+                "percent_by_conditions": sheet_data[article]['percent'],
+                "tax": sheet_data[article]['tax'],
+                "cost_in_purchase": sheet_data[article]['cost_price'],
                 "result_net_profit": result_np
             })
     return result_data
