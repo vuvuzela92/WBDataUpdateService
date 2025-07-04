@@ -306,25 +306,25 @@ class PCGoogleSheet:
         df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
 
         # Сохраняем формулы из столбцов, которые не попадают в диапазон смещения
-        formulas_to_preserve = df_formulas.iloc[:, 21:].values
+        formulas_to_preserve = df_formulas.iloc[:, 25:].values
 
         # Смещение заголовков и содержимого столбцов
-        header_values = df_values.columns[14:21].tolist()  # Индексы столбцов
+        header_values = df_values.columns[19:25].tolist()  # Индексы столбцов
         shifted_header_values = header_values[1:]
         shifted_header_values.append(last_day)
 
         # # Обновление заголовков
-        df_values.columns = df_values.columns[:14].tolist() + shifted_header_values + df_values.columns[21:].tolist()
+        df_values.columns = df_values.columns[:19].tolist() + shifted_header_values + df_values.columns[25:].tolist()
 
         df_formulas.columns = df_values.columns  # Обновляем заголовки в формулах
 
         # Смещение содержимого столбцов
-        df_values.iloc[:, 14:20] = df_values.iloc[:, 15:21].values
+        df_values.iloc[:, 19:24] = df_values.iloc[:, 20:25].values
 
         # # Восстанавливаем формулы в столбцах, которые не попадают в диапазон смещения
-        df_formulas.iloc[:, 14:20] = df_formulas.iloc[:, 15:21].values
-        df_formulas.iloc[:, 20] = ""  # Очистка последнего столбца
-        df_formulas.iloc[:, 21:] = formulas_to_preserve
+        df_formulas.iloc[:, 19:24] = df_formulas.iloc[:, 20:25].values
+        df_formulas.iloc[:, 24] = ""  # Очистка последнего столбца
+        df_formulas.iloc[:, 25:] = formulas_to_preserve
 
         #
         # # Преобразование обратно в список списков
@@ -479,8 +479,8 @@ class PCGoogleSheet:
         # Находим индексы колонок
         article_idx = headers.index('Артикул')
         cost_idx = headers.index('Стоимость в закупке (руб.)')
-        percent_idx = 26  # AA
-        tax_idx = 28  # AC
+        percent_idx = 15  # P
+        tax_idx = 17  # R
 
         tax_value = int(headers[tax_idx])  # Берем название столбца как значение tax
 
@@ -573,7 +573,7 @@ class PCGoogleSheet:
                 index = index * 26 + (ord(char.upper()) - ord('A') + 1)
             return index
 
-        START_COLUMN = 'O'
+        START_COLUMN = 'S'
         END_COLUMN = 'BG'
         START_ROW = 2  # Start from row 2 to preserve headers
 
