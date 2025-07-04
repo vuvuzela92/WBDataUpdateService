@@ -430,42 +430,98 @@ class PCGoogleSheet:
     #     cost_price_by_article = dict(zip(df_filter['Артикул'], df_filter['Стоимость в закупке (руб.)'].astype(int)))
     #     return {"cost_price_by_article": cost_price_by_article, "tax_and_percent": tax_and_percent}
 
+    # async def get_cost_price_by_articles(self):
+    #     data = self.sheet.get_all_records()
+    #     pd_data = pandas.DataFrame(data)
+    #     headers = list(data[0].keys())
+    #
+    #     # Индексы и названия колонок
+    #     article_col = 'Артикул'
+    #     cost_col = 'Стоимость в закупке (руб.)'
+    #     percent_col_index = 26  # "AA"
+    #     tax_col_index = 28  # "AC"
+    #
+    #     header_r = headers[tax_col_index]
+    #     # Получаем названия заголовков по индексам
+    #     percent_col = headers[percent_col_index]
+    #     tax_col = headers[tax_col_index] # содержимое ячейки
+    #
+    #     # Очищаем данные
+    #     pd_data[cost_col] = pd_data[cost_col].replace('\xa0', '', regex=True).astype(str)
+    #
+    #     empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
+    #
+    #     # Фильтруем данные
+    #     df_filter = pd_data[
+    #         ~pd_data[article_col].isin(empty_values) &
+    #         ~pd_data[cost_col].isin(empty_values)
+    #         ]
+    #
+    #     # Создаем словарь с данными для каждого артикула
+    #     result = {}
+    #     for _, row in df_filter.iterrows():
+    #         article = row[article_col]
+    #         print(type(row[percent_col]))
+    #         print(row[percent_col])
+    #         result[article] = {
+    #             'cost_price': int(row[cost_col]),
+    #             'percent': row[percent_col],
+    #             'tax': float(header_r)
+    #         }
+    #
+    #     return result
+
     async def get_cost_price_by_articles(self):
-        data = self.sheet.get_all_records()
-        pd_data = pandas.DataFrame(data)
-        headers = list(data[0].keys())
+        # Получаем данные как есть, без автоматического преобразования
+        raw_data = self.sheet.get_all_values()
+        headers = raw_data[0]
 
-        # Индексы и названия колонок
-        article_col = 'Артикул'
-        cost_col = 'Стоимость в закупке (руб.)'
-        percent_col_index = 26  # "AA"
-        tax_col_index = 28  # "AC"
+        # Находим индексы колонок
+        article_idx = headers.index('Артикул')
+        cost_idx = headers.index('Стоимость в закупке (руб.)')
+        percent_idx = 26  # AA
+        tax_idx = 28  # AC
 
-        header_r = headers[tax_col_index]
-        # Получаем названия заголовков по индексам
-        percent_col = headers[percent_col_index]
-        tax_col = headers[tax_col_index]
+        tax_value = int(headers[tax_idx])  # Берем название столбца как значение tax
 
-        # Очищаем данные
-        pd_data[cost_col] = pd_data[cost_col].replace('\xa0', '', regex=True)
-
-        empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
-
-        # Фильтруем данные
-        df_filter = pd_data[
-            ~pd_data[article_col].isin(empty_values) &
-            ~pd_data[cost_col].isin(empty_values)
-            ]
-
-        # Создаем словарь с данными для каждого артикула
         result = {}
-        for _, row in df_filter.iterrows():
-            article = row[article_col]
-            result[article] = {
-                'cost_price': int(row[cost_col]),
-                'percent': row[percent_col],
-                'tax': int(header_r)
-            }
+
+        for row in raw_data[1:]:  # пропускаем заголовок
+            article = row[article_idx]
+            cost = row[cost_idx]
+            percent_str = row[percent_idx]
+            # tax = row[tax_idx]
+
+            # Пропускаем пустые/невалидные строки
+            if not article or not article.strip() or article.lower() in ['нет в продаже', 'не можем продавать']:
+                continue
+
+            try:
+                # Обрабатываем стоимость
+                clean_cost = cost.replace('\xa0', '').replace(' ', '')
+                cost_price = int(float(clean_cost)) if clean_cost else 0
+
+                # Обрабатываем проценты (главная логика)
+                if isinstance(percent_str, str):
+                    # Заменяем запятую на точку для корректного преобразования
+                    percent_str = percent_str.replace(',', '.')
+                    # Удаляем возможные символы процента
+                    percent_str = percent_str.replace('%', '')
+                    percent_value = float(percent_str)
+                else:
+                    # Если число уже пришло как число (например, 14.5)
+                    percent_value = float(percent_str)
+
+                # Добавляем в результат
+                result[int(article.strip())] = {
+                    'cost_price': cost_price,
+                    'percent': percent_value,
+                    'tax': tax_value
+                }
+
+            except (ValueError, AttributeError) as e:
+                logger.info(f"Ошибка обработки строки {row}: {e}")
+                continue
 
         return result
 
