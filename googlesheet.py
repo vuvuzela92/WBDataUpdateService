@@ -905,6 +905,49 @@ class PCGoogleSheet:
         # df_existing = pd.DataFrame(records, columns=headers)
 
 
+
+    def get_row_values_by_headers(self, header_row_index, headers):
+        """
+        Получает значения из указанных столбцов (по названиям) в конкретной строке.
+
+        :param worksheet_name: Название листа (str) или его индекс (int)
+        :param row_number: Номер строки (int, начинается с 1)
+        :param headers: Список названий столбцов (list[str])
+        :return: Список значений в порядке headers (list)
+        """
+        all_data = self.sheet.get_all_values()  # Все данные листа (включая заголовки)
+
+        # Проверка, что строка с заголовками существует
+        if header_row_index > len(all_data):
+            return []
+
+        header_row = all_data[header_row_index - 1]  # Получаем заголовки
+        col_indices = []
+
+        # Находим индексы столбцов для выбранных заголовков
+        for header in headers:
+            try:
+                col_indices.append(header_row.index(header))
+            except ValueError:
+                col_indices.append(-1)  # Если заголовок не найден
+
+        # Собираем данные из всех строк ниже заголовков
+        result = []
+        for row in all_data[header_row_index:]:  # Пропускаем строку с заголовками
+            row_values = []
+            append_status = True
+            for idx in col_indices:
+                if row[idx] == '':
+                    append_status = False
+                if idx != -1 and idx < len(row):
+                    row_values.append(row[idx])
+                else:
+                    row_values.append(None)  # Если столбец отсутствует
+            if append_status:
+                a = tuple(row_values)
+                result.append(a)
+
+        return result
 def update_columns_in_purchase_calculation(worksheet_name="Продажи"):
     # Дает права на взаимодействие с гугл-таблицами
     gc = gspread.service_account(filename='creds.json')
