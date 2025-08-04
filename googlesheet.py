@@ -937,8 +937,8 @@ class PCGoogleSheet:
             row_values = []
             append_status = True
             for idx in col_indices:
-                if row[idx] == '':
-                    append_status = False
+                # if row[idx] == '':
+                #     append_status = False
                 if idx != -1 and idx < len(row):
                     row_values.append(row[idx])
                 else:

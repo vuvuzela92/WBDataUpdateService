@@ -10,6 +10,11 @@ import pytz
 from logger import app_logger as logger
 
 
+def formated_datetime(value):
+    formated_value = value if value is None else datetime.datetime.strptime(value.split('.')[0], '%Y-%m-%dT%H:%M:%S')
+    return formated_value
+
+
 def exclude_articles(alpha_articles_data: dict, betta_articles_data: dict):
     filter_articles_data = {}
     for articles, net_profit in alpha_articles_data.items():

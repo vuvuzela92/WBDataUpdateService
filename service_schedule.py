@@ -8,6 +8,8 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from SERVICE.goods_return import GoodsReturn
+from SERVICE.supplier_incomes import SupplierIncomesService
 from service import Service
 from notification import telegram
 from SERVICE.sales import SalesService
@@ -27,6 +29,16 @@ from logger import log_job, app_logger as logger
 # Создаем экземпляр асинхронного планировщика
 scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
 
+
+
+async def actualize_marketplace_incomes_data():
+    service = SupplierIncomesService()
+    await service.get_supplier_incomes_data()
+
+@scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
+async def actualize_goods_returns_in_db():
+    service = GoodsReturn()
+    await service.actualize_goods_returns_in_db()
 
 @scheduler.scheduled_job(CronTrigger(hour="*", minute=33, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 async def actualize_data_by_real_stocks_qty():

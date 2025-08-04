@@ -10,20 +10,20 @@ class Analytics:
 
 
 class AnalyticsNMReport:
-    def __init__(self, token):
+    def __init__(self, token, account= None):
         self.token = token
         self.url = "https://seller-analytics-api.wildberries.ru/api/v2/nm-report/{}"
         self.headers = {
             "Authorization": self.token,
             'Content-Type': 'application/json'}
         self.async_client = AsyncHttpClient(retries=10, delay=63)
-
+        self.account = account
     async def get_return_goods_data(self, date_from, date_to):
         url = "https://seller-analytics-api.wildberries.ru/api/v1/analytics/goods-return"
         self.async_client.timeout = 250
         params = {"dateFrom": date_from, "dateTo": date_to}
         response = await self.async_client.get(url=url, headers=self.headers, params=params)
-        return parse_json(response)
+        return {self.account :parse_json(response)}
 
     async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None):
         result_data = {}

@@ -17,3 +17,10 @@ class StatisticWB:
         response = await self.async_client.get(url=url, headers=self.headers, params=params)
         response_result = parse_json(response)
         return response_result if response_result else {}
+
+    async def get_product_incomes_data(self,day):
+        url = self.url + "incomes"
+        params = {"dateFrom": day}
+        response = await self.async_client.get(url=url, headers=self.headers, params=params)
+        response_result = parse_json(response)
+        return response_result if response_result else {}
