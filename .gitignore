@@ -13,5 +13,5 @@ add_card_data_in_db.py
 logging/
 add_orders_revenues_data_in_db.py
 Воронка_2024_may.csv
-1c_data_add.py
+../1CRoutingAPI/1c_data_add.py
 get_data_in_text.py

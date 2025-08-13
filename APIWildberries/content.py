@@ -175,9 +175,15 @@ class ListOfCardsContent:
         logger.info(f"nm_ids_list_for_edit : {nm_ids_list_for_edit}")
         return card_result_for_match
 
-    async def get_all_list_of_cards_async(self, limit: int = 100, account=None) -> json:
-        """Получение всех карточек  по совпадению с nm_ids_list"""
-        url = self.url.format("list")
+    async def get_all_list_of_cards_async(self, limit: int = 100, account=None, trash=False) -> json:
+        """Получение всех карточек по совпадению с nm_ids_list"""
+        url_path = "list"
+        cursor_path = "updatedAt"
+        if trash:
+            url_path = "trash"
+            cursor_path = "trashedAt"
+
+        url = self.url.format(url_path)
         card_result_for_match = {}
         json_obj = {"settings": {"cursor": {"limit": limit}, "filter": {"withPhoto": -1}}}
         # данные для пагинации списков с карточками
@@ -189,8 +195,10 @@ class ListOfCardsContent:
             response = await self.async_client.post(url, headers=self.headers, json=json_obj)
             response_result = parse_json(response)
             total = response_result["cursor"]["total"]
-            updated_at = response_result["cursor"]["updatedAt"]
+
+            updated_at = response_result["cursor"][cursor_path]
             cursor_nm_id = response_result["cursor"]["nmID"]
+
             for card in response_result["cards"]:
                 # добавляем в словарь данные по карточке по ключу артикула на русском
                 card_result_for_match[card["nmID"]] = {
@@ -214,7 +222,7 @@ class ListOfCardsContent:
                 logger.info(f"account: {account} total: {total}")
                 break
             else:
-                update_data = {"updatedAt": updated_at, "nmID": cursor_nm_id}
+                update_data = {cursor_path: updated_at, "nmID": cursor_nm_id}
                 json_obj["settings"]["cursor"].update(update_data)
         logger.info(f"account: {account} ,len(card_result_for_match): {len(card_result_for_match)}")
         return card_result_for_match

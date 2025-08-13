@@ -73,6 +73,56 @@ class PCGoogleSheet:
         logger.info("Не удалось подключиться к Google Sheets после 10 попыток.")
         raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
 
+    def mark_deleted_products(self, article_list: list, article_column: str = "Артикул", ad_column: str = "Реклама"):
+        """
+        Помечает товары как удаленные в столбце "Реклама" если их артикулы есть в списке.
+
+        Args:
+            article_list (list): Список артикулов для поиска
+            article_column (str): Название столбца с артикулами (по умолчанию "Артикул")
+            ad_column (str): Название столбца для пометки (по умолчанию "Реклама")
+        """
+        try:
+            # Получаем все данные из листа
+            data = self.sheet.get_all_records()
+
+            # Находим индексы нужных столбцов
+            headers = self.sheet.row_values(1)
+            try:
+                article_col_idx = headers.index(article_column) + 1  # +1 так как gspread использует 1-based индексы
+                ad_col_idx = headers.index(ad_column) + 1
+            except ValueError as e:
+                logger.error(f"Не найден столбец: {e}")
+                return False
+
+            # Собираем строки для обновления
+            updates = []
+            for i, row in enumerate(data, start=2):  # start=2 так как первая строка - заголовки
+                if str(row.get(article_column, "")).strip() in map(str, article_list):
+                    updates.append({
+                        'range': f"{gspread.utils.rowcol_to_a1(i, ad_col_idx)}",
+                        'values': [["ТОВАР\n УДАЛЕН"]]
+                    })
+
+            # Пакетное обновление
+            if updates:
+                self.sheet.batch_update(updates)
+                logger.info(f"Обновлено {len(updates)} записей в столбце '{ad_column}'")
+                return True
+            else:
+                logger.info("Совпадений не найдено")
+                return False
+
+        except Exception as e:
+            logger.error(f"Ошибка при обновлении товаров: {e}")
+            return False
+
+
+
+
+
+
+
     def get_article_managers(self):
         all_data = self.sheet.get_all_values()
         headers = all_data[0]
