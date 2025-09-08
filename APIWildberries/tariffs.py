@@ -51,8 +51,6 @@ class CommissionTariffs:
 
                 return current_tariffs_data  # 'boxDeliveryBase': '...', 'boxDeliveryLiter': '...'
 
-        else:
-            return None
 
     async def get_tariffs_box_from_marketplace_async(self) -> dict or None:
         url = self.url.format("box")
@@ -62,9 +60,9 @@ class CommissionTariffs:
         response = await self.async_client.get(url=url, headers=self.headers, params=params)
         response_result = parse_json(response)
         for warehouse_data in response_result["response"]["data"]["warehouseList"]:
-            if warehouse_data["warehouseName"] == "Маркетплейс":
-                current_tariffs_data = {'boxDeliveryBase': warehouse_data['boxDeliveryBase'],
-                                        'boxDeliveryLiter': warehouse_data['boxDeliveryLiter']}
+            if warehouse_data["warehouseName"] == "Маркетплейс: Центральный федеральный округ":
+                current_tariffs_data = {'boxDeliveryBase': warehouse_data['boxDeliveryMarketplaceBase'],
+                                        'boxDeliveryLiter': warehouse_data['boxDeliveryMarketplaceLiter']}
                 return current_tariffs_data  # 'boxDeliveryBase': '...', 'boxDeliveryLiter': '...'
-            else:
-                return None
+        return None
+
