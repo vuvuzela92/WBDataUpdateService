@@ -1,6 +1,7 @@
 import asyncio
 import time
 from datetime import datetime
+from typing import List, Dict, Any
 
 import pandas
 
@@ -10,6 +11,63 @@ from gspread import Client, service_account
 from utils import column_index_to_letter
 import pandas as pd
 from logger import app_logger as logger
+
+
+def safe_batch_update(
+        sheet: gspread.Worksheet,
+        updates: List[Dict[str, Any]],
+        chunk_size: int = 3000,
+        max_retries: int = 5,
+) -> None:
+    """
+    Безопасное массовое обновление данных в Google Sheets с retry-логикой
+
+    Args:
+        sheet: Объект gspread Worksheet
+        updates: Список словарей с обновлениями формата {'range': 'A1', 'values': [[value]]}
+        chunk_size: Размер chunk'а (по умолчанию 3000)
+        max_retries: Максимальное количество попыток (по умолчанию 5)
+        value_input_option: Опция ввода данных ("USER_ENTERED" или "RAW")
+    """
+    total_updates = len(updates)
+    if total_updates == 0:
+        logger.info("Нет обновлений для выполнения")
+        return
+
+    total_chunks = (total_updates + chunk_size - 1) // chunk_size
+    logger.info(f"Начинаем обновление: {total_updates} ячеек, {total_chunks} chunks")
+
+    for chunk_index in range(0, total_updates, chunk_size):
+        chunk = updates[chunk_index:chunk_index + chunk_size]
+        chunk_number = chunk_index // chunk_size + 1
+
+        for attempt in range(max_retries):
+            try:
+                sheet.batch_update(chunk)
+                logger.info(
+                    f"Успешно обновлен chunk {chunk_number}/{total_chunks} "
+                    f"({len(chunk)} ячеек, всего {min(chunk_index + chunk_size, total_updates)}/{total_updates})"
+                )
+                break  # Успех, переходим к следующему chunk
+
+            except gspread.exceptions.APIError as e:
+                if '503' in str(e) and attempt < max_retries - 1:
+                    wait_time = 2 ** attempt  # Экспоненциальная задержка
+                    logger.warning(
+                        f"Ошибка 503 в chunk {chunk_number}, "
+                        f"попытка {attempt + 1}/{max_retries}, жду {wait_time} сек"
+                    )
+                    time.sleep(wait_time)
+                else:
+                    logger.error(
+                        f"Не удалось обновить chunk {chunk_number} после {max_retries} попыток: {e}"
+                    )
+                    raise e
+        else:
+            logger.error(f"Chunk {chunk_number} не удалось обновить после {max_retries} попыток")
+            raise Exception(f"Failed to update chunk {chunk_number} after {max_retries} attempts")
+
+    logger.info(f"Все обновления завершены успешно: {total_updates} ячеек")
 
 
 def retry_on_quota_exceeded(max_retries=10, delay=60):
@@ -106,7 +164,13 @@ class PCGoogleSheet:
 
             # Пакетное обновление
             if updates:
-                self.sheet.batch_update(updates)
+                # self.sheet.batch_update(updates)
+                safe_batch_update(
+                    sheet=self.sheet,
+                    updates=updates,
+                    chunk_size=1000,  # Можно настроить под свои needs
+                    max_retries=5,  # Можно настроить количество попыток
+                )
                 logger.info(f"Обновлено {len(updates)} записей в столбце '{ad_column}'")
                 return True
             else:
@@ -453,9 +517,26 @@ class PCGoogleSheet:
                         column_index = headers.index(column) + 1
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
-        self.sheet.batch_update(updates)
+
+        # self.sheet.batch_update(updates)
+        safe_batch_update(
+            sheet=self.sheet,
+            updates=updates,
+            chunk_size=1000,  # Можно настроить под свои needs
+            max_retries=5,  # Можно настроить количество попыток
+        )
         logger.info(f"Актуализированы данные по '{table_id}'")
 
+
+    async def check_quota(self):
+        try:
+            # Простой тестовый запрос
+            value = self.sheet.acell('A1').value
+            print(f"Тестовый запрос выполнен: {value}")
+            return True
+        except Exception as e:
+            print(f"Ошибка тестового запроса: {e}")
+            return False
     # async def get_cost_price_by_articles(self):
     #     data = self.sheet.get_all_records()
     #     pd_data = pandas.DataFrame(data)
@@ -706,7 +787,13 @@ class PCGoogleSheet:
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
 
-        self.sheet.batch_update(updates)
+        # self.sheet.batch_update(updates)
+        safe_batch_update(
+            sheet=self.sheet,
+            updates=updates,
+            chunk_size=1000,  # Можно настроить под свои needs
+            max_retries=5,  # Можно настроить количество попыток
+        )
 
     @retry_on_quota_exceeded()
     async def add_current_time(self, current_time):
