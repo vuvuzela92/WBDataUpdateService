@@ -16,3 +16,4 @@ add_orders_revenues_data_in_db.py
 ../1CRoutingAPI/1c_data_add.py
 get_data_in_text.py
 1c_data_add.py
+venv/
