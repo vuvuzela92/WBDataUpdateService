@@ -7,9 +7,7 @@ from logger import app_logger as logger
 
 
 class FinReportService:
-
-    @classmethod
-    async def fetch_daily_fin_reports(cls) -> bool:
+    async def fetch_daily_fin_reports(self) -> bool:
         url = "http://{ip}:{port}/api/fin_reports/jobs/fetch_daily_financial_reports".format(
             ip=settings.STARVECTOR_APP_IP_ADDRESS,
             port=settings.STARVECTOR_APP_PORT,
