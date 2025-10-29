@@ -147,7 +147,8 @@ class ListOfCardsContent:
                         "local_vendor_code": process_local_vendor_code(card["vendorCode"]),
                         "vendor_code": card["vendorCode"],
                         "account": account,
-                        "skus": card["sizes"][0]["skus"]
+                        "skus": card["sizes"][0]["skus"],
+                        "weight_brutto": card["dimensions"]["weightBrutto"]
                     }
                     photo = "НЕТ"
                     if "photos" in card:

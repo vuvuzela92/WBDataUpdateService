@@ -42,11 +42,39 @@ class Service:
         token = tokens['Вектор']
         list_of_cards_content = ListOfCardsContent(token=token)
         all_data = await list_of_cards_content.get_all_list_of_cards_async()
-        pprint(all_data)
+        all_barcodes = []
+        more_than_one_barcode = {}
+        # pprint(all_data)
         for article, article_data in all_data.items():
             if len(article_data['skus']) >1:
-                pprint(article_data)
-        print(len(all_data))
+                more_than_one_barcode[article] = article_data['skus']
+                all_barcodes.extend(article_data['skus'])
+        pprint(more_than_one_barcode)
+        print(len(set(all_barcodes)))
+        print(len(more_than_one_barcode))
+
+        # todo получение остатков
+        warehouses = WarehouseMarketplaceWB(token=token)
+        barcodes_quantity = LeftoversMarketplace(token=token)
+
+        for warehouse_id in warehouses.get_account_warehouse():
+            bqs_result = barcodes_quantity.get_amount_from_warehouses(
+                warehouse_id=warehouse_id['id'],
+                barcodes=all_barcodes)
+            pprint(bqs_result)
+
+        barcodes_by_article_qty_result = {}
+        for data in bqs_result:
+            barcode = data['Баркод']
+            qty = data['остаток']
+            for article, article_data in more_than_one_barcode.items():
+                if barcode in article_data:
+                    if article not in barcodes_by_article_qty_result:
+                        barcodes_by_article_qty_result[article]={}
+                    barcodes_by_article_qty_result[article][barcode]= qty
+        pprint(barcodes_by_article_qty_result)
+
+
 
     async def actualize_manager_bindings(self):
         """Актуализация информации по привязанным к артикулу менеджеров: не участвует в авто-актуализации"""
@@ -279,7 +307,7 @@ class Service:
                          card_data.get('logistic_from_wb_wh_to_opp', None), card_data.get('photo_link', None),
                          card_data.get('price', None),
                          card_data.get('subject_name', None), card_data.get('width', None),
-                         current_time)
+                         current_time, card_data['weight_brutto'])
                     )
                     cost_price = cost_price_model.local_vendor_code.get(card_data['local_vendor_code'],
                                                                         None)  # получение закупочной стоимости
@@ -610,7 +638,7 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
         barcodes_quantity_result.extend(bqs_result)
 
     return {account: barcodes_quantity_result}
-#
+
 # async def test():
 #     service = await Service().get_all_barcodes_by_article()
 #

@@ -1,3 +1,5 @@
+from pprint import pprint
+
 import asyncpg
 
 
@@ -39,8 +41,8 @@ class CardData:
     async def update_card_data(self, data):
         query = """
         INSERT INTO card_data (article_id, barcode,commission_wb, discount, height, length, 
-                                logistic_from_wb_wh_to_opp, photo_link, price, subject_name, width, last_update_time)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                logistic_from_wb_wh_to_opp, photo_link, price, subject_name, width, last_update_time, weight_brutto)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         ON CONFLICT (article_id) DO UPDATE 
         SET commission_wb = EXCLUDED.commission_wb,
             discount = EXCLUDED.discount,
@@ -51,7 +53,8 @@ class CardData:
             price = EXCLUDED.price,
             subject_name = EXCLUDED.subject_name,
             width = EXCLUDED.width,
-            last_update_time = EXCLUDED.last_update_time;                   
+            last_update_time = EXCLUDED.last_update_time,
+            weight_brutto = EXCLUDED.weight_brutto;                 
         """
         await self.db.executemany(query, data)
 
