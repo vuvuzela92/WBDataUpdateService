@@ -37,6 +37,17 @@ from logger import app_logger as logger
 
 class Service:
 
+    async def get_all_barcodes_by_article(self):
+        tokens = await get_wb_tokens()
+        token = tokens['Вектор']
+        list_of_cards_content = ListOfCardsContent(token=token)
+        all_data = await list_of_cards_content.get_all_list_of_cards_async()
+        pprint(all_data)
+        for article, article_data in all_data.items():
+            if len(article_data['skus']) >1:
+                pprint(article_data)
+        print(len(all_data))
+
     async def actualize_manager_bindings(self):
         """Актуализация информации по привязанным к артикулу менеджеров: не участвует в авто-актуализации"""
         gs_connect = PCGoogleSheet(
@@ -493,7 +504,11 @@ class Service:
             else:
                 logger.info(f"article : {article}, data : {data}")
         # получение комиссии WB
-        subject_commissions = await commission_traffics.get_commission_on_subject_async(subject_names=subject_names)
+        subject_commissions = None
+        try:
+            subject_commissions = await commission_traffics.get_commission_on_subject_async(subject_names=subject_names)
+        except Exception as e:
+            logger.error(e)
         for card in merge_json_data.values():
             if subject_commissions is not None:
                 for sc in subject_commissions.items():
@@ -595,3 +610,8 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
         barcodes_quantity_result.extend(bqs_result)
 
     return {account: barcodes_quantity_result}
+#
+# async def test():
+#     service = await Service().get_all_barcodes_by_article()
+#
+# asyncio.run(test())

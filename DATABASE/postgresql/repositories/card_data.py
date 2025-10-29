@@ -42,8 +42,7 @@ class CardData:
                                 logistic_from_wb_wh_to_opp, photo_link, price, subject_name, width, last_update_time)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         ON CONFLICT (article_id) DO UPDATE 
-        SET barcode = EXCLUDED.barcode,
-            commission_wb = EXCLUDED.commission_wb,
+        SET commission_wb = EXCLUDED.commission_wb,
             discount = EXCLUDED.discount,
             height = EXCLUDED.height,
             length = EXCLUDED.length,
