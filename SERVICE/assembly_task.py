@@ -62,7 +62,7 @@ class AssemblyTaskService:
             assembly_task_wb = AssemblyTasksMarketplaceWB(account=account, token=tokens[account.capitalize()])
             task_status = asyncio.create_task(assembly_task_wb.get_status_assembly_task(task_ids))
             tasks_status.append(task_status)
-        #
+
         gather_tasks_status_result = await asyncio.gather(*tasks_status)
         records_for_update = []
         update_datetime = datetime.datetime.today()
@@ -75,6 +75,7 @@ class AssemblyTaskService:
         async with Database() as connection:
             status_assembly_task = StatusAssemblyTaskTable(db=connection)
             await status_assembly_task.update_data(data=records_for_update)
+            await status_assembly_task.update_historical_statuses_of_assembly_tasks(data=records_for_update)
 
     async def add_assembly_tasks_by_wild_from_table(self):
         logger.info("Актуализация сборочных заданий с WB API в бд assembly_task")
