@@ -24,8 +24,8 @@ class StatusAssemblyTaskTable:
                 insert_query = '''
                 INSERT INTO public.historical_statuses_of_assembly_tasks (
                     assembly_task_id, 
-                    wb_status, 
                     supplier_status,
+                    wb_status, 
                     update_datetime
                 ) 
                 VALUES ($1, $2, $3, $4)
