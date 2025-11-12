@@ -145,7 +145,7 @@ async def actualize_assembly_tasks_by_wild_from_table():
 
 @scheduler.scheduled_job(CronTrigger(hour="*", minute=45, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @log_job
-async def actualize_assembly_tasks_by_wild_from_table():
+async def actualize_supply_data_in_db():
     logger.info(f"Добавление сборочных заданий по шаблону")
     assembly_task = AssemblyTaskService()
     await assembly_task.actualize_supply_data_in_db()

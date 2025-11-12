@@ -62,29 +62,68 @@ class AssemblyTaskTable:
     async def add_data(self, data):
         async with self.db.transaction():
             try:
-                # Step 1: Create a temporary table with the same structure as assembly_task
+                # Дедупликация данных - оставляем только последнюю запись для каждого task_id
+                unique_data = {}
+                for record in data:
+                    task_id = record[0]  # предполагая, что task_id первый в кортеже
+                    unique_data[task_id] = record
+                deduplicated_data = list(unique_data.values())
+
+                logger.info(f"Original records: {len(data)}, After deduplication: {len(deduplicated_data)}")
+
+                # Step 1: Create a temporary table
                 create_temp_table_query = '''
                 CREATE TEMPORARY TABLE temp_assembly_task AS
-                SELECT task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid
+                SELECT task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid,
+                       scan_price, color_code, warehouse_id, office_id, chrt_id, price, converted_price,
+                       currency_code, converted_currency_code, cargo_type, full_address, longitude, latitude, is_zero_address
                 FROM assembly_task
                 WHERE FALSE;
                 '''
                 await self.db.execute(create_temp_table_query)
 
-                # Step 2: Insert data into the temporary table
-                await self.db.copy_records_to_table('temp_assembly_task', records=data)
+                # Step 2: Insert DEDUPLICATED data into the temporary table
+                await self.db.copy_records_to_table('temp_assembly_task', records=deduplicated_data)
 
                 # Step 3: Insert into assembly_task from temp_assembly_task where article_id exists in article
                 insert_query = '''
-                INSERT INTO assembly_task (task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid)
-                SELECT task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid
+                INSERT INTO assembly_task (
+                    task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid,
+                    scan_price, color_code, warehouse_id, office_id, chrt_id, price, converted_price,
+                    currency_code, converted_currency_code, cargo_type, full_address, longitude, latitude, is_zero_address
+                )
+                SELECT 
+                    task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid,
+                    scan_price, color_code, warehouse_id, office_id, chrt_id, price, converted_price,
+                    currency_code, converted_currency_code, cargo_type, full_address, longitude, latitude, is_zero_address
                 FROM temp_assembly_task
                 WHERE EXISTS (
                     SELECT 1
                     FROM article
                     WHERE article.nm_id = temp_assembly_task.article_id
                 )
-                ON CONFLICT (task_id) DO NOTHING;
+                ON CONFLICT (task_id) DO UPDATE SET
+                    article_id = EXCLUDED.article_id,
+                    vendor_code = EXCLUDED.vendor_code,
+                    date = EXCLUDED.date,
+                    wb_created_at = EXCLUDED.wb_created_at,
+                    supply_id = EXCLUDED.supply_id,
+                    order_uid = EXCLUDED.order_uid,
+                    rid = EXCLUDED.rid,
+                    scan_price = EXCLUDED.scan_price,
+                    color_code = EXCLUDED.color_code,
+                    warehouse_id = EXCLUDED.warehouse_id,
+                    office_id = EXCLUDED.office_id,
+                    chrt_id = EXCLUDED.chrt_id,
+                    price = EXCLUDED.price,
+                    converted_price = EXCLUDED.converted_price,
+                    currency_code = EXCLUDED.currency_code,
+                    converted_currency_code = EXCLUDED.converted_currency_code,
+                    cargo_type = EXCLUDED.cargo_type,
+                    full_address = EXCLUDED.full_address,
+                    longitude = EXCLUDED.longitude,
+                    latitude = EXCLUDED.latitude,
+                    is_zero_address = EXCLUDED.is_zero_address;
                 '''
                 await self.db.execute(insert_query)
 

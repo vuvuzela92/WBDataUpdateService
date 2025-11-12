@@ -10,6 +10,7 @@ from utils import convert_to_moscow_date, what_stage, elapsed_number_of_hours
 
 from logger import app_logger as logger
 
+
 class AssemblyTaskService:
 
     async def get_supply_data_by_account(self, account, data, token):
@@ -53,14 +54,11 @@ class AssemblyTaskService:
         gather_result = await asyncio.gather(*tasks)
 
         for gr in gather_result:
-                data_to_update.extend(gr)
+            data_to_update.extend(gr)
         # обновляем данные по поставкам в бд  supply_fulfillment_by_seller
         async with Database() as db:
             async with db.acquire() as connection:
                 await AssemblyTaskTable(db=connection).update_supply_data(data_to_update=data_to_update)
-
-
-
 
     async def actualize_assembly_tasks_from_db(self):
         """Актуализация сборочных заданий с WB API в бд assembly_task """
@@ -79,15 +77,32 @@ class AssemblyTaskService:
         for assembly_tasks_response in together_result:
             for account, as_tasks in assembly_tasks_response.items():
                 for as_task in as_tasks:
+                    address_data = as_task.get('address') or {}
                     ass_task_data.append(
-                        (as_task['id'],
-                         as_task['nmId'],
-                         as_task['article'],
-                         convert_to_moscow_date(as_task['createdAt']),
-                         convert_to_moscow_date(as_task['createdAt']),
-                         as_task['supplyId'],
-                         as_task['orderUid'],
-                         as_task['rid'])
+                        (
+                            as_task['id'],
+                            as_task['nmId'],
+                            as_task['article'],
+                            convert_to_moscow_date(as_task['createdAt']),
+                            convert_to_moscow_date(as_task['createdAt']),
+                            as_task['supplyId'],
+                            as_task['orderUid'],
+                            as_task['rid'],
+                            as_task['scanPrice'],  # scan_price
+                            as_task['colorCode'],  # color_code
+                            as_task['warehouseId'],  # warehouse_id
+                            as_task['officeId'],  # office_id
+                            as_task['chrtId'],  # chrt_id
+                            as_task['price'],  # price
+                            as_task['convertedPrice'],  # converted_price
+                            as_task['currencyCode'],  # currency_code
+                            as_task['convertedCurrencyCode'],  # converted_currency_code
+                            as_task['cargoType'],  # cargo_type
+                            address_data.get('fullAddress'),  # full_address
+                            address_data.get('longitude'),  # longitude
+                            address_data.get('latitude'),  # latitude
+                            as_task['isZeroOrder']
+                        )
                     )
 
         async with Database() as connection:
