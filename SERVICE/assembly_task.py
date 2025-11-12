@@ -1,6 +1,6 @@
 import asyncio
 import datetime
-from APIWildberries.marketplace import AssemblyTasksMarketplaceWB
+from APIWildberries.marketplace import AssemblyTasksMarketplaceWB, SupplyFulfillmentBySeller
 from DATABASE.database import Database
 from DATABASE.postgresql.repositories.assembly_task import AssemblyTaskTable
 from DATABASE.postgresql.repositories.status_assembly_task import StatusAssemblyTaskTable
@@ -11,6 +11,57 @@ from utils import convert_to_moscow_date, what_stage, elapsed_number_of_hours
 from logger import app_logger as logger
 
 class AssemblyTaskService:
+
+    async def get_supply_data_by_account(self, account, data, token):
+        result_data = []
+        supply_fulfillment_by_seller = SupplyFulfillmentBySeller(account=account, token=token)
+        for supply_id in data:
+            result = await supply_fulfillment_by_seller.get_supply_data(supply_id)
+            if result is not None:
+                result_data.append(
+                    (result['id'],
+                     account,
+                     result['name'],
+                     result['destinationOfficeId'],
+                     result['cargoType'],
+                     result['done'],
+                     convert_to_moscow_date(result['createdAt']),
+                     convert_to_moscow_date(result['closedAt']),
+                     convert_to_moscow_date(result['scanDt']),
+                     convert_to_moscow_date(result['rejectDt']),
+                     result['rejectReason'],
+                     datetime.datetime.today()
+                     )
+                )
+        return result_data
+
+    async def actualize_supply_data_in_db(self):
+        tokens = await get_wb_tokens()
+        data_to_update = []
+
+        async with Database() as db:
+            async with db.acquire() as connection:
+                supply_data = await AssemblyTaskTable(db=connection).get_supply_data()
+
+        tasks = []
+        for account, data in supply_data.items():
+            print(account, len(data))
+            token = tokens[account]
+            task = asyncio.create_task(self.get_supply_data_by_account(token=token, account=account, data=data))
+            tasks.append(task)
+
+        gather_result = await asyncio.gather(*tasks)
+
+        for gr in gather_result:
+                data_to_update.extend(gr)
+        # обновляем данные по поставкам в бд  supply_fulfillment_by_seller
+        async with Database() as db:
+            async with db.acquire() as connection:
+                await AssemblyTaskTable(db=connection).update_supply_data(data_to_update=data_to_update)
+
+
+
+
     async def actualize_assembly_tasks_from_db(self):
         """Актуализация сборочных заданий с WB API в бд assembly_task """
         tokens = await get_wb_tokens()

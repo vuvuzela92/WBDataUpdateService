@@ -45,16 +45,25 @@ def get_dates_by_num(days_ago) -> [datetime, str, str]:
 
 
 def convert_to_moscow_date(dt_str):
-    # Parse the datetime string as UTC
-    dt_utc = datetime.datetime.fromisoformat(dt_str).replace(tzinfo=pytz.UTC)
-    # Convert to Moscow timezone
-    moscow_tz = pytz.timezone('Europe/Moscow')
-    dt_moscow = dt_utc.astimezone(moscow_tz)
-    # Set time to zero
-    # dt_moscow = dt_moscow.replace(hour=0, minute=0, second=0, microsecond=0)
-    # Remove timezone info if necessary
-    dt_moscow = dt_moscow.replace(tzinfo=None)
-    return dt_moscow
+    try:
+        # Проверяем, что входной аргумент является строкой
+        if not isinstance(dt_str, str):
+            # Возвращаем исходное значение или None, если это не строка
+            return dt_str  # или return None, в зависимости от ваших потребностей
+
+        # Parse the datetime string as UTC
+        dt_utc = datetime.datetime.fromisoformat(dt_str).replace(tzinfo=pytz.UTC)
+        # Convert to Moscow timezone
+        moscow_tz = pytz.timezone('Europe/Moscow')
+        dt_moscow = dt_utc.astimezone(moscow_tz)
+        # Remove timezone info if necessary
+        dt_moscow = dt_moscow.replace(tzinfo=None)
+        return dt_moscow
+
+    except (ValueError, AttributeError) as e:
+        # Обрабатываем ошибки парсинга даты
+        print(f"Error converting date: {e}")
+        return dt_str  # или return None
 
 
 def merge_dicts(d1, d2):

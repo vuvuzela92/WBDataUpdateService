@@ -139,8 +139,17 @@ async def actually_cost_price_in_db():
 @log_job
 async def actualize_assembly_tasks_by_wild_from_table():
     logger.info(f"Добавление сборочных заданий по шаблону")
-    assembly__task = AssemblyTaskService()
-    await assembly__task.add_assembly_tasks_by_wild_from_table()
+    assembly_task = AssemblyTaskService()
+    await assembly_task.add_assembly_tasks_by_wild_from_table()
+
+
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=45, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@log_job
+async def actualize_assembly_tasks_by_wild_from_table():
+    logger.info(f"Добавление сборочных заданий по шаблону")
+    assembly_task = AssemblyTaskService()
+    await assembly_task.actualize_supply_data_in_db()
+
 
 
 @scheduler.scheduled_job(CronTrigger(hour="*", minute=1, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)

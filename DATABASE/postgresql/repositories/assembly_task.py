@@ -1,4 +1,8 @@
+import datetime
+
 import asyncpg
+from dateutil.utils import today
+
 from logger import app_logger as logger
 
 
@@ -15,6 +19,27 @@ class AssemblyTaskTable:
 
     def __init__(self, db):
         self.db = db
+
+    async def update_supply_data(self, data_to_update):
+        query = f"""
+        INSERT INTO supply_fulfillment_by_seller
+        (supply_id, account, name, destination_office_id, cargo_type, done, wb_created_at, closed_at, scan_dt, reject_dt, reject_reason, updated_datetime)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        ON CONFLICT (supply_id) DO UPDATE 
+        SET supply_id = EXCLUDED.supply_id,
+            account = EXCLUDED.account,
+            name = EXCLUDED.name,
+            destination_office_id = EXCLUDED.destination_office_id,
+            cargo_type = EXCLUDED.cargo_type,
+            done = EXCLUDED.done,
+            wb_created_at = EXCLUDED.wb_created_at,
+            closed_at = EXCLUDED.closed_at,
+            scan_dt = EXCLUDED.scan_dt,
+            reject_dt = EXCLUDED.reject_dt,
+            reject_reason = EXCLUDED.reject_reason,
+            updated_datetime = EXCLUDED.updated_datetime;
+        """
+        await self.db.executemany(query, data_to_update)
 
     async def get_data(self):
         query = """
@@ -86,3 +111,34 @@ class AssemblyTaskTable:
             except asyncpg.exceptions.PostgresError as e:
                 logger.error(f'Ошибка при вставке данных: {e}')
                 raise  # Re-raise the exception to handle the rollback
+
+    async def get_supply_data(self):
+        query = """
+        SELECT DISTINCT 
+            osl.supply_id,
+            osl.account
+        FROM (
+            SELECT 
+                supply_id,
+                account,
+                ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY created_at DESC, id DESC) as rn
+            FROM public.order_status_log
+            WHERE supply_id IS NOT NULL
+        ) osl
+        LEFT JOIN public.supply_fulfillment_by_seller sfbs 
+            ON osl.supply_id = sfbs.supply_id
+        WHERE osl.rn = 1
+            AND (sfbs.supply_id IS NULL OR sfbs.done = false)
+        ORDER BY osl.account, osl.supply_id;
+        """
+        result = await self.db.fetch(query=query)
+        result_data = {}
+        for res in result:
+            account = str(res['account']).capitalize()
+            supply_id = res['supply_id']
+
+            if account not in result_data:
+                result_data[account] = []
+            result_data[account].append(supply_id)
+
+        return result_data

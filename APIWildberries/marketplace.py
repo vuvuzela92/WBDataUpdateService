@@ -1,8 +1,12 @@
 import asyncio
 import datetime
 import time
+from pprint import pprint
+
 import requests
 import aiohttp
+from aiohttp import ClientSession
+
 from logger import app_logger as logger
 from response import AsyncHttpClient, parse_json, HttpClient
 
@@ -15,6 +19,39 @@ class Wildberries:
 class MarketplaceWB:
     """Base class"""
     pass
+
+
+class SupplyFulfillmentBySeller:
+    def __init__(self, token, account=None):
+        self.url = "https://marketplace-api.wildberries.ru/api/v3/supplies/"
+        self.token = token
+        self.account = account
+        self.headers = {
+            "Authorization": self.token,
+            'Content-Type': 'application/json'}
+        self.async_client = AsyncHttpClient(retries=10, delay=63)
+
+    async def get_supply_data(self, supply_id):
+        # url = self.url + supply_id
+        # response = await self.async_client.get(url=url, headers=self.headers)
+        # response_json = parse_json(response)
+        #
+        # return response_json
+        url = self.url + supply_id
+        while True:
+            async with ClientSession() as session:
+                async with session.get(headers=self.headers, url= url) as response:
+                    response_status = response.status
+                    if response_status== 200:
+                        response_result = await response.json()
+                        return response_result
+                    if response_status == 429:
+                        print("time sleep 63")
+                        await asyncio.sleep(63)
+                    else:
+                        return None
+
+
 
 
 class AssemblyTasksMarketplaceWB:

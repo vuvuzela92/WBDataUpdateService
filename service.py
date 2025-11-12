@@ -4,6 +4,7 @@ from pprint import pprint
 
 from DATABASE.postgresql.models.cost_price import CostPriceDBContainer
 from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
+from DATABASE.postgresql.repositories.assembly_task import AssemblyTaskTable
 from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.card_data import CardData
 from DATABASE.postgresql.repositories.current_real_fbs_stocks_qty import CurrentRealFbsStocksQuantity
@@ -17,12 +18,12 @@ from SERVICE.net_profit_from_sales import NetProfitFromSalesService
 from SERVICE.orders_revenues import OrdersRevenuesService
 from SERVICE.sales import SalesService
 from settings import get_wb_tokens, Setting
-from utils import merge_dicts, calculate_sum_for_logistic, get_dates_by_num, net_profit_calculation
+from utils import merge_dicts, calculate_sum_for_logistic, get_dates_by_num, net_profit_calculation, convert_to_moscow_date
 
 from googlesheet import PCGoogleSheet, update_columns_in_purchase_calculation
 
 from APIWildberries.content import ListOfCardsContent
-from APIWildberries.marketplace import LeftoversMarketplace, WarehouseMarketplaceWB
+from APIWildberries.marketplace import LeftoversMarketplace, WarehouseMarketplaceWB, SupplyFulfillmentBySeller
 from APIWildberries.prices_and_discounts import ListOfGoodsPricesAndDiscounts
 from APIWildberries.tariffs import CommissionTariffs
 from APIWildberries.analytics import AnalyticsNMReport, AnalyticsWarehouseLimits
@@ -46,7 +47,7 @@ class Service:
         more_than_one_barcode = {}
         # pprint(all_data)
         for article, article_data in all_data.items():
-            if len(article_data['skus']) >1:
+            if len(article_data['skus']) > 1:
                 more_than_one_barcode[article] = article_data['skus']
                 all_barcodes.extend(article_data['skus'])
         pprint(more_than_one_barcode)
@@ -70,11 +71,9 @@ class Service:
             for article, article_data in more_than_one_barcode.items():
                 if barcode in article_data:
                     if article not in barcodes_by_article_qty_result:
-                        barcodes_by_article_qty_result[article]={}
-                    barcodes_by_article_qty_result[article][barcode]= qty
+                        barcodes_by_article_qty_result[article] = {}
+                    barcodes_by_article_qty_result[article][barcode] = qty
         pprint(barcodes_by_article_qty_result)
-
-
 
     async def actualize_manager_bindings(self):
         """Актуализация информации по привязанным к артикулу менеджеров: не участвует в авто-актуализации"""
@@ -639,7 +638,9 @@ async def get_quantity_from_mp_warehouse(account, token, barcodes):
 
     return {account: barcodes_quantity_result}
 
+#
 # async def test():
-#     service = await Service().get_all_barcodes_by_article()
+#     service = await Service().actualize_supply_data_in_db()
+#
 #
 # asyncio.run(test())
