@@ -50,7 +50,7 @@ class UnshippingGoods:
             index_status_time = self.headers.index("Время статуса")
             self.hours = self.headers[index_status_time + 1] if index_status_time + 1 < len(self.headers) else None
         except ValueError:
-            logger.error('Столбец "Время статуса" не найден в таблице')
+            logger.warning('Столбец "Время статуса" не найден в таблице')
             raise ValueError('Столбец "Время статуса" не найден в таблице')
         self.col_index = self.get_update_headers_mapping()
         self.existing_mapping, self.existing_rows = self.get_existing_rows_mapping()

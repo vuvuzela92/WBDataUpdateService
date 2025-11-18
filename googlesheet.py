@@ -1,6 +1,7 @@
 import asyncio
 import time
 from datetime import datetime
+from typing import List, Dict, Any
 
 import pandas
 
@@ -12,6 +13,63 @@ import pandas as pd
 from logger import app_logger as logger
 
 
+def safe_batch_update(
+        sheet: gspread.Worksheet,
+        updates: List[Dict[str, Any]],
+        chunk_size: int = 3000,
+        max_retries: int = 5,
+) -> None:
+    """
+    Безопасное массовое обновление данных в Google Sheets с retry-логикой
+
+    Args:
+        sheet: Объект gspread Worksheet
+        updates: Список словарей с обновлениями формата {'range': 'A1', 'values': [[value]]}
+        chunk_size: Размер chunk'а (по умолчанию 3000)
+        max_retries: Максимальное количество попыток (по умолчанию 5)
+        value_input_option: Опция ввода данных ("USER_ENTERED" или "RAW")
+    """
+    total_updates = len(updates)
+    if total_updates == 0:
+        logger.info("Нет обновлений для выполнения")
+        return
+
+    total_chunks = (total_updates + chunk_size - 1) // chunk_size
+    logger.info(f"Начинаем обновление: {total_updates} ячеек, {total_chunks} chunks")
+
+    for chunk_index in range(0, total_updates, chunk_size):
+        chunk = updates[chunk_index:chunk_index + chunk_size]
+        chunk_number = chunk_index // chunk_size + 1
+
+        for attempt in range(max_retries):
+            try:
+                sheet.batch_update(chunk)
+                logger.info(
+                    f"Успешно обновлен chunk {chunk_number}/{total_chunks} "
+                    f"({len(chunk)} ячеек, всего {min(chunk_index + chunk_size, total_updates)}/{total_updates})"
+                )
+                break  # Успех, переходим к следующему chunk
+
+            except gspread.exceptions.APIError as e:
+                if '503' in str(e) and attempt < max_retries - 1:
+                    wait_time = 2 ** attempt  # Экспоненциальная задержка
+                    logger.warning(
+                        f"Ошибка 503 в chunk {chunk_number}, "
+                        f"попытка {attempt + 1}/{max_retries}, жду {wait_time} сек"
+                    )
+                    time.sleep(wait_time)
+                else:
+                    logger.error(
+                        f"Не удалось обновить chunk {chunk_number} после {max_retries} попыток: {e}"
+                    )
+                    raise e
+        else:
+            logger.error(f"Chunk {chunk_number} не удалось обновить после {max_retries} попыток")
+            raise Exception(f"Failed to update chunk {chunk_number} after {max_retries} attempts")
+
+    logger.info(f"Все обновления завершены успешно: {total_updates} ячеек")
+
+
 def retry_on_quota_exceeded(max_retries=10, delay=60):
     def decorator(func):
         def wrapper(*args, **kwargs):
@@ -20,8 +78,7 @@ def retry_on_quota_exceeded(max_retries=10, delay=60):
                 try:
                     return func(*args, **kwargs)
                 except gspread.exceptions.APIError as e:
-                    logger.error(f"Error : {e}")
-                    logger.info("time sleep 60 sec [сработал декоратор]")
+                    logger.warning(f"Error: {e} | time sleep 60 sec [сработал декоратор]")
                     time.sleep(delay)
                     retries += 1
             logger.info("Не удалось выполнить операцию после нескольких попыток.")
@@ -40,8 +97,7 @@ def retry_on_quota_exceeded_async(max_retries=10, delay=60):
                 try:
                     return await func(*args, **kwargs)
                 except gspread.exceptions.APIError as e:
-                    logger.error(f"Error : {e}")
-                    logger.info(f"Async sleep {delay} sec [сработал декоратор]")
+                    logger.warning(f"Error: {e} | Async sleep {delay} sec [сработал декоратор]")
                     await asyncio.sleep(delay)
                     retries += 1
             logger.info("Не удалось выполнить операцию после нескольких попыток.")
@@ -70,12 +126,137 @@ class PCGoogleSheet:
                 spreadsheet = self.client.open(self.spreadsheet)
                 return spreadsheet.worksheet(sheet)
             except (gspread.exceptions.APIError, requests.exceptions.ConnectionError) as e:
-                logger.info(f"Время на данный момент : {datetime.now()}")
-                logger.error(f"Error : {e}")
-                logger.info("time sleep 60 sec")
+                logger.warning(f"Error: {e} | Время: {datetime.now()} | Time sleep: 60 sec")
                 time.sleep(60)
         logger.info("Не удалось подключиться к Google Sheets после 10 попыток.")
         raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
+
+    def mark_deleted_products(self, article_list: list, article_column: str = "Артикул", ad_column: str = "Реклама"):
+        """
+        Помечает товары как удаленные в столбце "Реклама" если их артикулы есть в списке.
+
+        Args:
+            article_list (list): Список артикулов для поиска
+            article_column (str): Название столбца с артикулами (по умолчанию "Артикул")
+            ad_column (str): Название столбца для пометки (по умолчанию "Реклама")
+        """
+        try:
+            # Получаем все данные из листа
+            data = self.sheet.get_all_records()
+
+            # Находим индексы нужных столбцов
+            headers = self.sheet.row_values(1)
+            try:
+                article_col_idx = headers.index(article_column) + 1  # +1 так как gspread использует 1-based индексы
+                ad_col_idx = headers.index(ad_column) + 1
+            except ValueError as e:
+                logger.error(f"Не найден столбец: {e}")
+                return False
+
+            # Собираем строки для обновления
+            updates = []
+            for i, row in enumerate(data, start=2):  # start=2 так как первая строка - заголовки
+                if str(row.get(article_column, "")).strip() in map(str, article_list):
+                    updates.append({
+                        'range': f"{gspread.utils.rowcol_to_a1(i, ad_col_idx)}",
+                        'values': [["ТОВАР\n УДАЛЕН"]]
+                    })
+
+            # Пакетное обновление
+            if updates:
+                # self.sheet.batch_update(updates)
+                safe_batch_update(
+                    sheet=self.sheet,
+                    updates=updates,
+                    chunk_size=1000,  # Можно настроить под свои needs
+                    max_retries=5,  # Можно настроить количество попыток
+                )
+                logger.info(f"Обновлено {len(updates)} записей в столбце '{ad_column}'")
+                return True
+            else:
+                logger.info("Совпадений не найдено")
+                return False
+
+        except Exception as e:
+            logger.error(f"Ошибка при обновлении товаров: {e}")
+            return False
+
+
+
+
+
+
+
+    def get_article_managers(self):
+        all_data = self.sheet.get_all_values()
+        headers = all_data[0]
+        try:
+            wild_idx = headers.index('Артикул')
+            ostatok_idx = headers.index('Реклама')
+        except ValueError as e:
+            raise Exception(f'Отсутствует необходимый столбец: {e}')
+
+        df = pd.DataFrame(all_data[1:], columns=headers)
+
+        # Оптимизированное преобразование данных
+        df['Артикул'] = pd.to_numeric(df['Артикул'], errors='coerce')
+        df['Артикул'] = df['Артикул'].where(
+            df['Артикул'].apply(lambda x: x.is_integer() if pd.notna(x) else False),
+            None
+        ).astype(pd.Int64Dtype())
+
+        # Фильтрация и преобразование в список кортежей
+        result = [
+            (row['Артикул'], row['Реклама'], row['Название'])  # Добавляем значение "Реклама"
+            for _, row in df.dropna(subset=['Артикул']).iterrows()
+            if row['Реклама'] != "" or row['Название']  # Пропускаем строки, где "Реклама" является пустой строкой
+        ]
+
+        return result
+
+    @retry_on_quota_exceeded_async()
+    async def get_wild_stocks_data(self) -> list[tuple]:
+        all_data = self.sheet.get_all_values()
+        current_datetime = datetime.today()
+        headers = all_data[1]
+        try:
+            wild_idx = headers.index('wild')
+            ostatok_idx = headers.index('Остаток')
+        except ValueError as e:
+            raise Exception(f'Отсутствует необходимый столбец: {e}')
+
+        df = pd.DataFrame(all_data[2:], columns=headers)
+
+        # Оптимизированное преобразование данных
+        df['Остаток'] = pd.to_numeric(df['Остаток'], errors='coerce')
+        df['Остаток'] = df['Остаток'].where(
+            df['Остаток'].apply(lambda x: x.is_integer() if pd.notna(x) else False),
+            None
+        ).astype(pd.Int64Dtype())
+
+        # Фильтрация и преобразование в список кортежей
+        result = [
+            (row['wild'], int(row['Остаток']) if pd.notna(row['Остаток']) else None, current_datetime) for _, row in df.dropna(subset=['wild']).iterrows()
+        ]
+
+        return result
+
+    @retry_on_quota_exceeded_async()
+    async def get_warehouses_info(self) -> dict:
+        """ Получить данные по региональным разделениям складов"""
+
+        region_headers = ["Центральный", "Приволжский", "Южный", "Северо-Кавказский"]
+        warehouses_by_region = self.sheet.get_all_records(
+            expected_headers=region_headers)
+        result_dict_data = {}
+        df_war_by_reg = pandas.DataFrame(warehouses_by_region)
+
+        for reg_name in region_headers:
+            warehouse_names = df_war_by_reg[reg_name].tolist()
+            for wh_name in warehouse_names:
+                result_dict_data[wh_name] = reg_name
+
+        return result_dict_data
 
     @retry_on_quota_exceeded()
     def check_last_day_header_from_table(self, header):
@@ -239,25 +420,25 @@ class PCGoogleSheet:
         df_formulas = pd.DataFrame(all_formulas[1:], columns=all_values[0])
 
         # Сохраняем формулы из столбцов, которые не попадают в диапазон смещения
-        formulas_to_preserve = df_formulas.iloc[:, 21:].values
+        formulas_to_preserve = df_formulas.iloc[:, 25:].values
 
         # Смещение заголовков и содержимого столбцов
-        header_values = df_values.columns[14:21].tolist()  # Индексы столбцов
+        header_values = df_values.columns[19:25].tolist()  # Индексы столбцов
         shifted_header_values = header_values[1:]
         shifted_header_values.append(last_day)
 
         # # Обновление заголовков
-        df_values.columns = df_values.columns[:14].tolist() + shifted_header_values + df_values.columns[21:].tolist()
+        df_values.columns = df_values.columns[:19].tolist() + shifted_header_values + df_values.columns[25:].tolist()
 
         df_formulas.columns = df_values.columns  # Обновляем заголовки в формулах
 
         # Смещение содержимого столбцов
-        df_values.iloc[:, 14:20] = df_values.iloc[:, 15:21].values
+        df_values.iloc[:, 19:24] = df_values.iloc[:, 20:25].values
 
         # # Восстанавливаем формулы в столбцах, которые не попадают в диапазон смещения
-        df_formulas.iloc[:, 14:20] = df_formulas.iloc[:, 15:21].values
-        df_formulas.iloc[:, 20] = ""  # Очистка последнего столбца
-        df_formulas.iloc[:, 21:] = formulas_to_preserve
+        df_formulas.iloc[:, 19:24] = df_formulas.iloc[:, 20:25].values
+        df_formulas.iloc[:, 24] = ""  # Очистка последнего столбца
+        df_formulas.iloc[:, 25:] = formulas_to_preserve
 
         #
         # # Преобразование обратно в список списков
@@ -336,32 +517,144 @@ class PCGoogleSheet:
                         column_index = headers.index(column) + 1
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
-        self.sheet.batch_update(updates)
+
+        # self.sheet.batch_update(updates)
+        safe_batch_update(
+            sheet=self.sheet,
+            updates=updates,
+            chunk_size=1000,  # Можно настроить под свои needs
+            max_retries=5,  # Можно настроить количество попыток
+        )
         logger.info(f"Актуализированы данные по '{table_id}'")
 
+
+    async def check_quota(self):
+        try:
+            # Простой тестовый запрос
+            value = self.sheet.acell('A1').value
+            print(f"Тестовый запрос выполнен: {value}")
+            return True
+        except Exception as e:
+            print(f"Ошибка тестового запроса: {e}")
+            return False
+    # async def get_cost_price_by_articles(self):
+    #     data = self.sheet.get_all_records()
+    #     pd_data = pandas.DataFrame(data)
+    #     headers = list(data[0].keys())
+    #
+    #     index_p = 26  # "AA"
+    #     index_r = 28  # "AC"
+    #     # Получаем названия заголовков по индексам
+    #     header_p = headers[index_p]
+    #     header_r = headers[index_r]
+    #     tax_and_percent = {
+    #         'tax': header_r,
+    #         'percent': header_p
+    #     }
+    #     pd_data['Стоимость в закупке (руб.)'] = pd_data['Стоимость в закупке (руб.)'].replace('\xa0', '',
+    #                                                                                           regex=True)
+    #     empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
+    #     # Удаляем строки, содержащие пустые значения в столбце 'A'
+    #     df_filter = pd_data[
+    #         ~pd_data['Артикул'].isin(empty_values) & ~pd_data['Стоимость в закупке (руб.)'].isin(empty_values)]
+    #
+    #     cost_price_by_article = dict(zip(df_filter['Артикул'], df_filter['Стоимость в закупке (руб.)'].astype(int)))
+    #     return {"cost_price_by_article": cost_price_by_article, "tax_and_percent": tax_and_percent}
+
+    # async def get_cost_price_by_articles(self):
+    #     data = self.sheet.get_all_records()
+    #     pd_data = pandas.DataFrame(data)
+    #     headers = list(data[0].keys())
+    #
+    #     # Индексы и названия колонок
+    #     article_col = 'Артикул'
+    #     cost_col = 'Стоимость в закупке (руб.)'
+    #     percent_col_index = 26  # "AA"
+    #     tax_col_index = 28  # "AC"
+    #
+    #     header_r = headers[tax_col_index]
+    #     # Получаем названия заголовков по индексам
+    #     percent_col = headers[percent_col_index]
+    #     tax_col = headers[tax_col_index] # содержимое ячейки
+    #
+    #     # Очищаем данные
+    #     pd_data[cost_col] = pd_data[cost_col].replace('\xa0', '', regex=True).astype(str)
+    #
+    #     empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
+    #
+    #     # Фильтруем данные
+    #     df_filter = pd_data[
+    #         ~pd_data[article_col].isin(empty_values) &
+    #         ~pd_data[cost_col].isin(empty_values)
+    #         ]
+    #
+    #     # Создаем словарь с данными для каждого артикула
+    #     result = {}
+    #     for _, row in df_filter.iterrows():
+    #         article = row[article_col]
+    #         print(type(row[percent_col]))
+    #         print(row[percent_col])
+    #         result[article] = {
+    #             'cost_price': int(row[cost_col]),
+    #             'percent': row[percent_col],
+    #             'tax': float(header_r)
+    #         }
+    #
+    #     return result
+
     async def get_cost_price_by_articles(self):
-        data = self.sheet.get_all_records()
-        pd_data = pandas.DataFrame(data)
-        headers = list(data[0].keys())
+        # Получаем данные как есть, без автоматического преобразования
+        raw_data = self.sheet.get_all_values()
+        headers = raw_data[0]
 
-        index_p = 26  # "AA"
-        index_r = 28  # "AC"
-        # Получаем названия заголовков по индексам
-        header_p = headers[index_p]
-        header_r = headers[index_r]
-        tax_and_percent = {
-            'tax': header_r,
-            'percent': header_p
-        }
-        pd_data['Стоимость в закупке (руб.)'] = pd_data['Стоимость в закупке (руб.)'].replace('\xa0', '',
-                                                                                              regex=True)
-        empty_values = ['', 'NA', '#N/A', 'None', 'null', 'нет в продаже', 'не можем продавать', '#N/A ()']
-        # Удаляем строки, содержащие пустые значения в столбце 'A'
-        df_filter = pd_data[
-            ~pd_data['Артикул'].isin(empty_values) & ~pd_data['Стоимость в закупке (руб.)'].isin(empty_values)]
+        # Находим индексы колонок
+        article_idx = headers.index('Артикул')
+        cost_idx = headers.index('Стоимость в закупке (руб.)')
+        percent_idx = 15  # P
+        tax_idx = 17  # R
 
-        cost_price_by_article = dict(zip(df_filter['Артикул'], df_filter['Стоимость в закупке (руб.)'].astype(int)))
-        return {"cost_price_by_article": cost_price_by_article, "tax_and_percent": tax_and_percent}
+        tax_value = int(headers[tax_idx])  # Берем название столбца как значение tax
+
+        result = {}
+
+        for row in raw_data[1:]:  # пропускаем заголовок
+            article = row[article_idx]
+            cost = row[cost_idx]
+            percent_str = row[percent_idx]
+            # tax = row[tax_idx]
+
+            # Пропускаем пустые/невалидные строки
+            if not article or not article.strip() or article.lower() in ['нет в продаже', 'не можем продавать']:
+                continue
+
+            try:
+                # Обрабатываем стоимость
+                clean_cost = cost.replace('\xa0', '').replace(' ', '')
+                cost_price = int(float(clean_cost)) if clean_cost else 0
+
+                # Обрабатываем проценты (главная логика)
+                if isinstance(percent_str, str):
+                    # Заменяем запятую на точку для корректного преобразования
+                    percent_str = percent_str.replace(',', '.')
+                    # Удаляем возможные символы процента
+                    percent_str = percent_str.replace('%', '')
+                    percent_value = float(percent_str)
+                else:
+                    # Если число уже пришло как число (например, 14.5)
+                    percent_value = float(percent_str)
+
+                # Добавляем в результат
+                result[int(article.strip())] = {
+                    'cost_price': cost_price,
+                    'percent': percent_value,
+                    'tax': tax_value
+                }
+
+            except (ValueError, AttributeError) as e:
+                logger.info(f"Ошибка обработки строки {row}: {e}")
+                continue
+
+        return result
 
     async def get_purchase_cost_from_sopost(self):
         data = self.sheet.get_all_records(expected_headers=['wild', 'Стоимость в закупке (руб.)'])
@@ -411,7 +704,7 @@ class PCGoogleSheet:
                 index = index * 26 + (ord(char.upper()) - ord('A') + 1)
             return index
 
-        START_COLUMN = 'O'
+        START_COLUMN = 'S'
         END_COLUMN = 'BG'
         START_ROW = 2  # Start from row 2 to preserve headers
 
@@ -438,7 +731,7 @@ class PCGoogleSheet:
             logger.error(f"Error : {e}")
             # Handle rate limit errors by waiting and retrying
             if 'Rate Limit Exceeded' in str(e):
-                time.sleep(60)  # Wait for a minute
+                await asyncio.sleep(60)  # Wait for a minute
                 self.sheet.update(range_to_clear, empty_values)
             else:
                 raise e
@@ -494,7 +787,13 @@ class PCGoogleSheet:
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
 
-        self.sheet.batch_update(updates)
+        # self.sheet.batch_update(updates)
+        safe_batch_update(
+            sheet=self.sheet,
+            updates=updates,
+            chunk_size=1000,  # Можно настроить под свои needs
+            max_retries=5,  # Можно настроить количество попыток
+        )
 
     @retry_on_quota_exceeded()
     async def add_current_time(self, current_time):
@@ -620,7 +919,7 @@ class PCGoogleSheet:
         try:
             header_index = headers.index(header_id)
         except ValueError as e:
-            logger.error(f"Error : {e}")
+            logger.warning(f"Error : {e}")
             logger.info(f"Заголовок '{header_id}' не найден в таблице.")
             return
 
@@ -743,6 +1042,49 @@ class PCGoogleSheet:
         # df_existing = pd.DataFrame(records, columns=headers)
 
 
+
+    def get_row_values_by_headers(self, header_row_index, headers):
+        """
+        Получает значения из указанных столбцов (по названиям) в конкретной строке.
+
+        :param worksheet_name: Название листа (str) или его индекс (int)
+        :param row_number: Номер строки (int, начинается с 1)
+        :param headers: Список названий столбцов (list[str])
+        :return: Список значений в порядке headers (list)
+        """
+        all_data = self.sheet.get_all_values()  # Все данные листа (включая заголовки)
+
+        # Проверка, что строка с заголовками существует
+        if header_row_index > len(all_data):
+            return []
+
+        header_row = all_data[header_row_index - 1]  # Получаем заголовки
+        col_indices = []
+
+        # Находим индексы столбцов для выбранных заголовков
+        for header in headers:
+            try:
+                col_indices.append(header_row.index(header))
+            except ValueError:
+                col_indices.append(-1)  # Если заголовок не найден
+
+        # Собираем данные из всех строк ниже заголовков
+        result = []
+        for row in all_data[header_row_index:]:  # Пропускаем строку с заголовками
+            row_values = []
+            append_status = True
+            for idx in col_indices:
+                # if row[idx] == '':
+                #     append_status = False
+                if idx != -1 and idx < len(row):
+                    row_values.append(row[idx])
+                else:
+                    row_values.append(None)  # Если столбец отсутствует
+            if append_status:
+                a = tuple(row_values)
+                result.append(a)
+
+        return result
 def update_columns_in_purchase_calculation(worksheet_name="Продажи"):
     # Дает права на взаимодействие с гугл-таблицами
     gc = gspread.service_account(filename='creds.json')

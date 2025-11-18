@@ -33,10 +33,13 @@ class Setting:
     RATING_BATCH_SIZE: int = int(os.getenv("RATING_BATCH_SIZE"))
     ASSEMBLY_TASKS_TEST_SHEET: str = os.getenv("ASSEMBLY_TASKS_TEST_SHEET")
     ASSEMBLY_TASKS_TEST_SPREADSHEET: str = os.getenv("ASSEMBLY_TASKS_TEST_SPREADSHEET")
-
+    WAREHOUSE_INFO_LIST: str = os.getenv("WAREHOUSE_INFO_LIST")
+    FBS_REAL_STOCKS_QTY_SHEET: str = os.getenv("FBS_REAL_STOCKS_QTY_SHEET")
     TELEGRAM_TOKEN: str = os.getenv("TELEGRAM_TOKEN")
     TELEGRAM_CHAT_ID: str = os.getenv("TELEGRAM_CHAT_ID")
-
+    SCHEDULER_API_KEY: str = os.getenv("SCHEDULER_API_KEY")
+    STARVECTOR_APP_IP_ADDRESS: str = os.getenv("STARVECTOR_APP_IP_ADDRESS")
+    STARVECTOR_APP_PORT: int = os.getenv("STARVECTOR_APP_PORT")
 
 class DBConfig:
     DB_USER: str = os.getenv('DB_USER')

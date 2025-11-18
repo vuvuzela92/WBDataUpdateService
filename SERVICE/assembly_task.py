@@ -1,6 +1,6 @@
 import asyncio
 import datetime
-from APIWildberries.marketplace import AssemblyTasksMarketplaceWB
+from APIWildberries.marketplace import AssemblyTasksMarketplaceWB, SupplyFulfillmentBySeller
 from DATABASE.database import Database
 from DATABASE.postgresql.repositories.assembly_task import AssemblyTaskTable
 from DATABASE.postgresql.repositories.status_assembly_task import StatusAssemblyTaskTable
@@ -10,7 +10,56 @@ from utils import convert_to_moscow_date, what_stage, elapsed_number_of_hours
 
 from logger import app_logger as logger
 
+
 class AssemblyTaskService:
+
+    async def get_supply_data_by_account(self, account, data, token):
+        result_data = []
+        supply_fulfillment_by_seller = SupplyFulfillmentBySeller(account=account, token=token)
+        for supply_id in data:
+            result = await supply_fulfillment_by_seller.get_supply_data(supply_id)
+            if result is not None:
+                result_data.append(
+                    (result['id'],
+                     account,
+                     result['name'],
+                     result['destinationOfficeId'],
+                     result['cargoType'],
+                     result['done'],
+                     convert_to_moscow_date(result['createdAt']),
+                     convert_to_moscow_date(result['closedAt']),
+                     convert_to_moscow_date(result['scanDt']),
+                     convert_to_moscow_date(result['rejectDt']),
+                     result['rejectReason'],
+                     datetime.datetime.today()
+                     )
+                )
+        return result_data
+
+    async def actualize_supply_data_in_db(self):
+        tokens = await get_wb_tokens()
+        data_to_update = []
+
+        async with Database() as db:
+            async with db.acquire() as connection:
+                supply_data = await AssemblyTaskTable(db=connection).get_supply_data()
+
+        tasks = []
+        for account, data in supply_data.items():
+            print(account, len(data))
+            token = tokens[account]
+            task = asyncio.create_task(self.get_supply_data_by_account(token=token, account=account, data=data))
+            tasks.append(task)
+
+        gather_result = await asyncio.gather(*tasks)
+
+        for gr in gather_result:
+            data_to_update.extend(gr)
+        # обновляем данные по поставкам в бд  supply_fulfillment_by_seller
+        async with Database() as db:
+            async with db.acquire() as connection:
+                await AssemblyTaskTable(db=connection).update_supply_data(data_to_update=data_to_update)
+
     async def actualize_assembly_tasks_from_db(self):
         """Актуализация сборочных заданий с WB API в бд assembly_task """
         tokens = await get_wb_tokens()
@@ -28,15 +77,32 @@ class AssemblyTaskService:
         for assembly_tasks_response in together_result:
             for account, as_tasks in assembly_tasks_response.items():
                 for as_task in as_tasks:
+                    address_data = as_task.get('address') or {}
                     ass_task_data.append(
-                        (as_task['id'],
-                         as_task['nmId'],
-                         as_task['article'],
-                         convert_to_moscow_date(as_task['createdAt']),
-                         convert_to_moscow_date(as_task['createdAt']),
-                         as_task['supplyId'],
-                         as_task['orderUid'],
-                         as_task['rid'])
+                        (
+                            as_task['id'],
+                            as_task['nmId'],
+                            as_task['article'],
+                            convert_to_moscow_date(as_task['createdAt']),
+                            convert_to_moscow_date(as_task['createdAt']),
+                            as_task['supplyId'],
+                            as_task['orderUid'],
+                            as_task['rid'],
+                            as_task['scanPrice'],  # scan_price
+                            as_task['colorCode'],  # color_code
+                            as_task['warehouseId'],  # warehouse_id
+                            as_task['officeId'],  # office_id
+                            as_task['chrtId'],  # chrt_id
+                            as_task['price'],  # price
+                            as_task['convertedPrice'],  # converted_price
+                            as_task['currencyCode'],  # currency_code
+                            as_task['convertedCurrencyCode'],  # converted_currency_code
+                            as_task['cargoType'],  # cargo_type
+                            address_data.get('fullAddress'),  # full_address
+                            address_data.get('longitude'),  # longitude
+                            address_data.get('latitude'),  # latitude
+                            as_task['isZeroOrder']
+                        )
                     )
 
         async with Database() as connection:
@@ -62,7 +128,7 @@ class AssemblyTaskService:
             assembly_task_wb = AssemblyTasksMarketplaceWB(account=account, token=tokens[account.capitalize()])
             task_status = asyncio.create_task(assembly_task_wb.get_status_assembly_task(task_ids))
             tasks_status.append(task_status)
-        #
+
         gather_tasks_status_result = await asyncio.gather(*tasks_status)
         records_for_update = []
         update_datetime = datetime.datetime.today()
@@ -75,6 +141,7 @@ class AssemblyTaskService:
         async with Database() as connection:
             status_assembly_task = StatusAssemblyTaskTable(db=connection)
             await status_assembly_task.update_data(data=records_for_update)
+            await status_assembly_task.update_historical_statuses_of_assembly_tasks(data=records_for_update)
 
     async def add_assembly_tasks_by_wild_from_table(self):
         logger.info("Актуализация сборочных заданий с WB API в бд assembly_task")
@@ -132,7 +199,7 @@ class AssemblyTaskService:
                 await gs_connect.add_current_time(current_time=current_time)
                 logger.info(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET}, лист Сводка(auto) обновлены")
             except Exception as e:
-                logger.error(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET}")
+                logger.warning(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET}")
 
             try:
                 gs_connect2 = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet=Setting().PC_NEW_SHEET,
@@ -142,7 +209,7 @@ class AssemblyTaskService:
                 await gs_connect2.add_current_time(current_time=current_time)
                 logger.info(f"Данные в таблице {Setting().PC_NEW_SPREADSHEET2}, лист Сводка(auto) обновлены")
             except Exception as e:
-                logger.error(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET2}")
+                logger.warning(f"{e} Ошибка актуализации данных по сводке в таблице {Setting().PC_NEW_SPREADSHEET2}")
 
     async def last_current_assembly_tasks(self):
         # не используется

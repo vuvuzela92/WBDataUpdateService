@@ -24,7 +24,10 @@ class OrdersRevenuesService:
         orders_revenues = OrdersRevenuesService()
         for account, token in api_tokens.items():
             logger.info(f"account.capitalize : {account.capitalize()}")
-            nm_ids = nm_ids_by_account[account.upper()]
+            try:
+                nm_ids = nm_ids_by_account[account.upper()]
+            except KeyError:
+                continue
             task = asyncio.create_task(
                 orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token,
                                                                begin_date=yesterday_begin_date,

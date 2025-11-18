@@ -1,32 +1,61 @@
+import html
+import pytz
 import asyncio
-from apscheduler.events import JobExecutionEvent, EVENT_JOB_ERROR
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
+import datetime
+
+from apscheduler.events import EVENT_JOB_ERROR
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-import datetime
-import pytz
-import html
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from DATABASE.database import Database
-from SERVICE.unshipping_goods import UnshippingGoods
-from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
-from SERVICE.assembly_task import AssemblyTaskService
-from SERVICE.sales import SalesService
-from SERVICE.orders_revenues import OrdersRevenuesService
-from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
-from SERVICE.net_profit_from_sales import NetProfitFromSalesService
-from SERVICE.product_rating import UpdateRating
-from notification import telegram
+from SERVICE.goods_return import GoodsReturn
+from SERVICE.supplier_incomes import SupplierIncomesService
 from service import Service
+from notification import telegram
+from SERVICE.sales import SalesService
+from DATABASE.database import Database
+from SERVICE.product_rating import UpdateRating
+from SERVICE.unshipping_goods import UnshippingGoods
+from SERVICE.assembly_task import AssemblyTaskService
+from SERVICE.orders_revenues import OrdersRevenuesService
+from SERVICE.net_profit_from_sales import NetProfitFromSalesService
+from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
+from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
+from SERVICE.fin_reports import FinReportService
+from SERVICE.penalties import PenaltyService
 
 from settings import Setting
 from utils import net_profit_calculation
-
 from logger import log_job, app_logger as logger
 
 # Создаем экземпляр асинхронного планировщика
-# scheduler = AsyncIOScheduler()
 scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_instances': 1})
+
+
+
+async def actualize_marketplace_incomes_data():
+    service = SupplierIncomesService()
+    await service.get_supplier_incomes_data()
+
+@scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
+async def actualize_goods_returns_in_db():
+    service = GoodsReturn()
+    await service.actualize_goods_returns_in_db()
+
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=33, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+async def actualize_data_by_real_stocks_qty():
+    """Актуализация информации по 'фактическим' остаткам. Зависим от метода actualize_assembly_tasks_by_wild_from_table """
+    service = Service()
+    await service.actualize_data_by_real_stocks_qty()
+
+
+@scheduler.scheduled_job(IntervalTrigger(minutes=5), coalesce=True)
+@log_job
+async def actualize_actually_data_by_qty():
+    """Актуализация в бд данных по ценам и скидкам"""
+    logger.info("Актуализация в бд данных по состоянию остатков")
+    service = Service()
+    await service.add_in_db_actually_data_by_qty()
 
 
 @scheduler.scheduled_job(IntervalTrigger(minutes=20), coalesce=True)
@@ -110,8 +139,17 @@ async def actually_cost_price_in_db():
 @log_job
 async def actualize_assembly_tasks_by_wild_from_table():
     logger.info(f"Добавление сборочных заданий по шаблону")
-    assembly__task = AssemblyTaskService()
-    await assembly__task.add_assembly_tasks_by_wild_from_table()
+    assembly_task = AssemblyTaskService()
+    await assembly_task.add_assembly_tasks_by_wild_from_table()
+
+
+@scheduler.scheduled_job(CronTrigger(hour="*", minute=45, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@log_job
+async def actualize_supply_data_in_db():
+    logger.info(f"Добавление сборочных заданий по шаблону")
+    assembly_task = AssemblyTaskService()
+    await assembly_task.actualize_supply_data_in_db()
+
 
 
 @scheduler.scheduled_job(CronTrigger(hour="*", minute=1, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
@@ -199,6 +237,26 @@ async def update_reshipment_status_assembly_tasks():
     await UnshippingGoods().get_status_unshipping_goods()
     end_time = datetime.datetime.today() - current_datetime
     logger.info(f"Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
+
+
+@scheduler.scheduled_job(CronTrigger(hour=6, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@log_job
+async def fetch_daily_fin_reports():
+    logger.info(f"Обновление данных по ежедневным финансовым отчетам")
+    current_datetime = datetime.datetime.today()
+    report_service = FinReportService()
+    penalty_service = PenaltyService()
+
+    try:
+        await report_service.fetch_daily_fin_reports()
+
+        logger.info("Обновление таблицы штрафов.")
+        await penalty_service.update_penalties_on_db()
+    except Exception as e:
+        logger.error(f"Необработанное исключение: {e}")
+
+    end_time = datetime.datetime.today() - current_datetime
+    logger.info(f"Обновление данных по ежедневным финансовым отчетам завершено. Время выполнения:{end_time}")
 
 
 def job_error_listener(event):

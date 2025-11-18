@@ -1,14 +1,7 @@
-import asyncio
 import json
-import time
-
-import aiohttp
-from aiohttp import ClientSession
-
-from settings import get_wb_tokens
-from utils import add_data_for_nm_ids, add_data_from_warehouse, process_local_vendor_code
-import requests
 from logger import app_logger as logger
+from utils import add_data_for_nm_ids, add_data_from_warehouse, process_local_vendor_code
+from response import HttpClient, parse_json, AsyncHttpClient
 
 
 class Content:
@@ -25,9 +18,9 @@ class ListOfCardsContent:
         self.token = token
         self.headers = {
             "Authorization": self.token,
-            'Content-Type': 'application/json'
-
-        }
+            'Content-Type': 'application/json'}
+        self.sync_client = HttpClient(retries=10, delay=63)
+        self.async_client = AsyncHttpClient(retries=10, delay=63)
 
     def get_list_of_cards(self, nm_ids_list: list, limit: int = 1, eng_json_data: bool = False,
                           only_edits_data=False, add_data_in_db=True, account=None) -> json:
@@ -37,33 +30,12 @@ class ListOfCardsContent:
         card_result_for_match = {}
         nm_ids_data_for_database = {}
         data_for_warehouse = {}
-        json_obj = {
-            "settings": {
-                "cursor": {
-                    "limit": limit
-                },
-                "filter": {
-                    "withPhoto": -1
-                }
-            }
-        }
+        json_obj = {"settings": {"cursor": {"limit": limit}, "filter": {"withPhoto": -1}}}
         count = 0
         while True:
             count += 1
-            try:
-                for i in range(10):
-                    response = requests.post(url, headers=self.headers, json=json_obj)
-                    if response.status_code >= 400:
-                        logger.info(f"попытка {i} ответ {response.status_code}")
-                        logger.info("ожидание 1 минута")
-                        time.sleep(60)
-                    else:
-                        break
-            except Exception as e:
-                time.sleep(60)
-                logger.error(f"Error : {e}")
-                continue
-            request_wb = response.json()
+            response = self.sync_client.post(url, headers=self.headers, json=json_obj)
+            request_wb = parse_json(response)
             for card in request_wb["cards"]:
                 if eng_json_data is False:
 
@@ -149,70 +121,48 @@ class ListOfCardsContent:
         nm_ids_list_for_edit = [*nm_ids_list]
         url = self.url.format("list")
         card_result_for_match = {}
-        json_obj = {
-            "settings": {
-                "cursor": {
-                    "limit": limit
-                },
-                "filter": {
-                    "withPhoto": -1
-                }
-            }
-        }
+        json_obj = {"settings": {"cursor": {"limit": limit}, "filter": {"withPhoto": -1}}}
         # данные для пагинации списков с карточками
         total = 1
         updated_at = None
         cursor_nm_id = None
         while True:
-            for i in range(10):
-                try:
-                    async with ClientSession() as session:
-                        async with session.post(url, headers=self.headers, json=json_obj) as response:
-                            response_result = await response.json()
-                            # переопределяем количество предоставленное в запросе
-                            total = response_result["cursor"]["total"]
-                            if total == 0:
-                                break
-                            updated_at = response_result["cursor"]["updatedAt"]
-                            cursor_nm_id = response_result["cursor"]["nmID"]
-                            for card in response_result["cards"]:
-                                if card["nmID"] in nm_ids_list_for_edit:
-                                    # добавляем в словарь данные по карточке по ключу артикула на русском
-                                    card_result_for_match[card["nmID"]] = {
-                                        "article_id": card["nmID"],
-                                        "length": card["dimensions"]["length"],
-                                        "width": card["dimensions"]["width"],
-                                        "height": card["dimensions"]["height"],
-                                        "subject_name": card["subjectName"],
-                                        "barcode": card["sizes"][0]["skus"][-1],
-                                        "local_vendor_code": process_local_vendor_code(card["vendorCode"]),
-                                        "vendor_code": card["vendorCode"],
-                                        "account": account,
-                                        "skus": card["sizes"][0]["skus"]
-                                    }
-                                    photo = "НЕТ"
-                                    if "photos" in card:
-                                        photo = card["photos"][0]["tm"]
-                                    card_result_for_match[card["nmID"]].update({
-                                        "photo_link": photo,
-                                    })
-                                    # удаление артикула найденного из полученного списка
-                                    nm_ids_list_for_edit.remove(card["nmID"])
-                                # остановить поиск если все артикулы в списке для поиска закончены
-                                if len(nm_ids_list_for_edit) == 0:
-                                    break
-                    # что бы прервать range
+            response = await self.async_client.post(url, headers=self.headers, json=json_obj)
+            response_result = parse_json(response)
+            total = response_result["cursor"]["total"]
+            if total == 0:
+                break
+            updated_at = response_result["cursor"]["updatedAt"]
+            cursor_nm_id = response_result["cursor"]["nmID"]
+            for card in response_result["cards"]:
+                if card["nmID"] in nm_ids_list_for_edit:
+                    # добавляем в словарь данные по карточке по ключу артикула на русском
+                    card_result_for_match[card["nmID"]] = {
+                        "article_id": card["nmID"],
+                        "length": card["dimensions"]["length"],
+                        "width": card["dimensions"]["width"],
+                        "height": card["dimensions"]["height"],
+                        "subject_name": card["subjectName"],
+                        "barcode": card["sizes"][0]["skus"][-1],
+                        "local_vendor_code": process_local_vendor_code(card["vendorCode"]),
+                        "vendor_code": card["vendorCode"],
+                        "account": account,
+                        "skus": card["sizes"][0]["skus"],
+                        "weight_brutto": card["dimensions"]["weightBrutto"]
+                    }
+                    photo = "НЕТ"
+                    if "photos" in card:
+                        photo = card["photos"][0]["tm"]
+                    card_result_for_match[card["nmID"]].update({
+                        "photo_link": photo,
+                    })
+                    # удаление артикула найденного из полученного списка
+                    nm_ids_list_for_edit.remove(card["nmID"])
+                # остановить поиск если все артикулы в списке для поиска закончены
+                if len(nm_ids_list_for_edit) == 0:
                     break
-                except aiohttp.ClientError as e:
-                    logger.warning(f"Exception {e} sleep 63 sec")
-                    await asyncio.sleep(63)
-                    continue
-                except Exception as e:
-                    logger.warning(f"Exception {e} {account} sleep 36 sec")
-                    logger.warning(f"response {response_result}")
-                    await asyncio.sleep(36)
+            if total < limit or len(nm_ids_list_for_edit) == 0:
 
-            if total < limit or len(nm_ids_list_for_edit) == 0: # выход из бесконечного цикла
                 logger.info(f"account: {account} total: {total}")
                 break
             else:
@@ -226,72 +176,54 @@ class ListOfCardsContent:
         logger.info(f"nm_ids_list_for_edit : {nm_ids_list_for_edit}")
         return card_result_for_match
 
-    async def get_all_list_of_cards_async(self, limit: int = 100,
-                                          account=None) -> json:
-        """Получение всех карточек  по совпадению с nm_ids_list"""
-        url = self.url.format("list")
+    async def get_all_list_of_cards_async(self, limit: int = 100, account=None, trash=False) -> json:
+        """Получение всех карточек по совпадению с nm_ids_list"""
+        url_path = "list"
+        cursor_path = "updatedAt"
+        if trash:
+            url_path = "trash"
+            cursor_path = "trashedAt"
+
+        url = self.url.format(url_path)
         card_result_for_match = {}
-        json_obj = {
-            "settings": {
-                "cursor": {
-                    "limit": limit
-                },
-                "filter": {
-                    "withPhoto": -1
-                }
-            }
-        }
+        json_obj = {"settings": {"cursor": {"limit": limit}, "filter": {"withPhoto": -1}}}
         # данные для пагинации списков с карточками
+        # TODO Нужны ли данные переменные?
         total = 1
         updated_at = None
         cursor_nm_id = None
         while True:
-            for i in range(10):
-                try:
-                    async with ClientSession() as session:
-                        async with session.post(url, headers=self.headers, json=json_obj) as response:
-                            response_result = await response.json()
-                            # переопределяем количество предоставленное в запросе
-                            total = response_result["cursor"]["total"]
-                            updated_at = response_result["cursor"]["updatedAt"]
-                            cursor_nm_id = response_result["cursor"]["nmID"]
-                            for card in response_result["cards"]:
-                                # добавляем в словарь данные по карточке по ключу артикула на русском
-                                card_result_for_match[card["nmID"]] = {
-                                    "article_id": card["nmID"],
-                                    "length": card["dimensions"]["length"],
-                                    "width": card["dimensions"]["width"],
-                                    "height": card["dimensions"]["height"],
-                                    "subject_name": card["subjectName"],
-                                    "barcode": card["sizes"][0]["skus"][-1],
-                                    "local_vendor_code": process_local_vendor_code(card["vendorCode"]),
-                                    "vendor_code": card["vendorCode"],
-                                    "account": account,
-                                    "skus": card["sizes"][0]["skus"],
-                                    # "photo_link": card["photos"][0]["tm"] if "photos" in card else "НЕТ"
-                                }
-                                photo = "НЕТ"
-                                if "photos" in card:
-                                    photo = card["photos"][0]["tm"]
-                                card_result_for_match[card["nmID"]].update({
-                                    "photo_link": photo,
-                                })
+            response = await self.async_client.post(url, headers=self.headers, json=json_obj)
+            response_result = parse_json(response)
+            total = response_result["cursor"]["total"]
 
-                    # что бы прервать range
-                    break
-                except aiohttp.ClientError as e:
-                    logger.error(f"Exception {e} sleep 63 sec")
-                    await asyncio.sleep(63)
-                    continue
+            updated_at = response_result["cursor"][cursor_path]
+            cursor_nm_id = response_result["cursor"]["nmID"]
 
+            for card in response_result["cards"]:
+                # добавляем в словарь данные по карточке по ключу артикула на русском
+                card_result_for_match[card["nmID"]] = {
+                    "article_id": card["nmID"],
+                    "length": card["dimensions"]["length"],
+                    "width": card["dimensions"]["width"],
+                    "height": card["dimensions"]["height"],
+                    "subject_name": card["subjectName"],
+                    "barcode": card["sizes"][0]["skus"][-1],
+                    "local_vendor_code": process_local_vendor_code(card["vendorCode"]),
+                    "vendor_code": card["vendorCode"],
+                    "account": account,
+                    "skus": card["sizes"][0]["skus"],
+                    # "photo_link": card["photos"][0]["tm"] if "photos" in card else "НЕТ"
+                }
+                photo = "НЕТ"
+                if "photos" in card:
+                    photo = card["photos"][0]["tm"]
+                card_result_for_match[card["nmID"]].update({"photo_link": photo, })
             if total < limit:
                 logger.info(f"account: {account} total: {total}")
                 break
             else:
-                update_data = {
-                    "updatedAt": updated_at,
-                    "nmID": cursor_nm_id
-                }
+                update_data = {cursor_path: updated_at, "nmID": cursor_nm_id}
                 json_obj["settings"]["cursor"].update(update_data)
         logger.info(f"account: {account} ,len(card_result_for_match): {len(card_result_for_match)}")
         return card_result_for_match

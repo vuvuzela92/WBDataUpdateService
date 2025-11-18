@@ -18,12 +18,33 @@ class StatusAssemblyTaskTable:
     async def get_status_data(self):
         pass
 
+    async def update_historical_statuses_of_assembly_tasks(self,data):
+        async with self.db.transaction():
+            try:
+                insert_query = '''
+                INSERT INTO public.historical_statuses_of_assembly_tasks (
+                    assembly_task_id, 
+                    supplier_status,
+                    wb_status, 
+                    update_datetime
+                ) 
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (assembly_task_id, wb_status, supplier_status) 
+                DO UPDATE SET 
+                    update_datetime = EXCLUDED.update_datetime;
+                '''
+                await self.db.executemany(insert_query,data)
+
+            except asyncpg.exceptions.PostgresError as e:
+                logger.error(f'Ошибка при вставке данных: {e}')
+                raise  # Re-raise the exception to handle the rollback
+
     async def get_count_status_data_by_wild(self):
         query = """
             select a.local_vendor_code,
         COUNT(*) AS total_rows,
         COUNT(CASE
-                  WHEN wb_status IN ('canceled', 'canceled_by_client', 'declined_by_client', 'defect')
+                  WHEN wb_status IN ('canceled', 'declined_by_client')
                   THEN 1
                   ELSE NULL
               END) AS canceled_count

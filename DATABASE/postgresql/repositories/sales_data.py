@@ -59,7 +59,7 @@ class SalesTable:
                     item['incomeID'], item['isSupply'],
                     item['isRealization'], item['totalPrice'], item['discountPercent'], item['spp'],
                     item['paymentSaleAmount'], item['forPay'], item['finishedPrice'], item['priceWithDisc'],
-                    item['saleID'], item['orderType'], item['sticker'], item['gNumber'], item['srid']
+                    item['saleID'], item['sticker'], item['gNumber'], item['srid']
                 ))
 
             # SQL-запрос для вставки данных
@@ -68,9 +68,9 @@ class SalesTable:
                 date, date_from, last_change_date, warehouse_name, warehouse_type, country_name, oblast_okrug_name, region_name,
                 supplier_article, article_id, barcode, category, subject, brand, tech_size, income_id, is_supply,
                 is_realization, total_price, discount_percent, spp, payment_sale_amount, for_pay, finished_price,
-                price_with_disc, sale_id, order_type, sticker, g_number, srid )
+                price_with_disc, sale_id, sticker, g_number, srid )
                 SELECT
-                    $1::DATE, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30
+                    $1::DATE, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29
                     WHERE EXISTS (SELECT 1 FROM article WHERE nm_id = $10);
                 """
 
