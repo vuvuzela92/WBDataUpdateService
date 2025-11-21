@@ -48,18 +48,18 @@ class Service:
             for record in assembly_task:
                 # Проверяем обязательные поля
                 if (record['local_vendor_code'] is not None and
-                        record['order_log_time'] is not None and
+                        record['created_at_wb'] is not None and
                         record['order_id'] is not None):
 
                     # Рассчитываем hours_passed
                     current_time = datetime.datetime.now(datetime.timezone.utc)
-                    order_log_time = record['order_log_time']
+                    created_at_wb = record['created_at_wb']
 
-                    if isinstance(order_log_time, datetime.datetime):
-                        if order_log_time.tzinfo is None:
-                            order_log_time = order_log_time.replace(tzinfo=datetime.timezone.utc)
+                    if isinstance(created_at_wb, datetime.datetime):
+                        if created_at_wb.tzinfo is None:
+                            created_at_wb = created_at_wb.replace(tzinfo=datetime.timezone.utc)
 
-                        time_diff = current_time - order_log_time
+                        time_diff = current_time - created_at_wb
                         hours_passed = round(time_diff.total_seconds() / 3600, 2)
                     else:
                         # Если время не в правильном формате, пропускаем запись

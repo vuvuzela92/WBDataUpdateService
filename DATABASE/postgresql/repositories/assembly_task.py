@@ -192,7 +192,8 @@ class AssemblyTaskTable:
                  a.local_vendor_code,
                  a.supplier_status,
                  a.wb_status,
-                 a.created_at_db
+                 a.created_at_db,
+                 a.created_at as created_at_wb
             FROM public.assembly_task_status_model a
             ORDER BY a.id, a.created_at_db DESC
         ),
@@ -211,7 +212,8 @@ class AssemblyTaskTable:
              la.wb_status,
              la.created_at_db AS assembly_status_time,
              lo.order_log_status,
-             lo.order_log_time
+             lo.order_log_time,
+             la.created_at_wb
         FROM latest_assembly la
         INNER JOIN latest_order_log lo
                 ON la.id = lo.order_id
