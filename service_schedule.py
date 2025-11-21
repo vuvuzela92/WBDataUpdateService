@@ -231,7 +231,7 @@ async def add_data_from_table_by_buyouts():
         # получаем данные с таблицы net_profit_from_sales за последние 30 дней
         result = await net_profit_from_sales.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
 
-    await gs_service.update_revenue_rows(result)
+    await gs_service.update_revenue_rows(result,batch_update=True)
 
 
 @scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)

@@ -61,5 +61,5 @@ class AccurateNetProfitPurchaseCalculationService:
                     edit_result[article_id] = {}
                 edit_result[article_id][date] = snp
 
-        await gs_pc_service.update_revenue_rows(edit_result)
+        await gs_pc_service.update_revenue_rows(edit_result,batch_update=True)
         logger.info("Данные добавлены в таблицу")
