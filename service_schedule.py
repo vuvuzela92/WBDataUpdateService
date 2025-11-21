@@ -257,6 +257,9 @@ async def fetch_daily_fin_reports():
 
         logger.info("Обновление таблицы штрафов.")
         await penalty_service.update_penalties_on_db()
+
+        logger.info("Обновление таблицы с аггрегированными данными по ежедневным отчетам.")
+        await report_service.update_daily_fin_reports_agg()
     except Exception as e:
         logger.error(f"Необработанное исключение: {e}")
 
