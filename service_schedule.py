@@ -38,6 +38,11 @@ async def actualize_marketplace_incomes_data():
     await service.get_supplier_incomes_data()
 
 @scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
+async def add_data_about_hanging_assembly_task():
+    service = Service()
+    await service.get_and_add_in_gc()
+
+@scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
 async def actualize_goods_returns_in_db():
     service = GoodsReturn()
     await service.actualize_goods_returns_in_db()

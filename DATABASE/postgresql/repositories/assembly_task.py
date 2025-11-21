@@ -181,3 +181,44 @@ class AssemblyTaskTable:
             result_data[account].append(supply_id)
 
         return result_data
+
+    async def get_hanging_assembly_task(self):
+        query = """
+        --Вот запрос для сверки
+        WITH latest_assembly AS (
+            SELECT DISTINCT ON (a.id)
+                 a.id,
+                 a.nm_id,
+                 a.local_vendor_code,
+                 a.supplier_status,
+                 a.wb_status,
+                 a.created_at_db
+            FROM public.assembly_task_status_model a
+            ORDER BY a.id, a.created_at_db DESC
+        ),
+        latest_order_log AS (
+            SELECT DISTINCT ON (o.order_id)
+                 o.order_id,
+                 o.status AS order_log_status,
+                 o.created_at AS order_log_time
+            FROM public.order_status_log o
+            ORDER BY o.order_id, o.created_at DESC
+        )
+        SELECT la.id AS order_id,
+             la.nm_id,
+             la.local_vendor_code,
+             la.supplier_status,
+             la.wb_status,
+             la.created_at_db AS assembly_status_time,
+             lo.order_log_status,
+             lo.order_log_time
+        FROM latest_assembly la
+        INNER JOIN latest_order_log lo
+                ON la.id = lo.order_id
+          where la.wb_status in ('waiting', 'new')
+          AND lo.order_log_status IN ('FICTITIOUS_DELIVERED', 'IN_HANGING_SUPPLY', 'IN_TECHNICAL_SUPPLY', 'NEW')
+        ORDER BY lo.order_log_time desc;
+
+        """
+        result = await self.db.fetch(query)
+        return result

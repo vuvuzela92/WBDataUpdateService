@@ -18,7 +18,7 @@ from SERVICE.net_profit_from_sales import NetProfitFromSalesService
 from SERVICE.orders_revenues import OrdersRevenuesService
 from SERVICE.sales import SalesService
 from settings import get_wb_tokens, Setting
-from utils import merge_dicts, calculate_sum_for_logistic, get_dates_by_num, net_profit_calculation, convert_to_moscow_date
+from utils import merge_dicts, calculate_sum_for_logistic, get_dates_by_num, net_profit_calculation, convert_to_moscow_date, add_data_from_warehouse
 
 from googlesheet import PCGoogleSheet, update_columns_in_purchase_calculation
 
@@ -37,6 +37,49 @@ from logger import app_logger as logger
 
 
 class Service:
+
+    async def get_data_from_db(self):
+        async with Database() as db:
+            async with db.acquire() as connection:
+                assembly_task = await AssemblyTaskTable(db=connection).get_hanging_assembly_task()
+
+            # Валидируем и преобразуем данные
+            validated_data = []
+            for record in assembly_task:
+                # Проверяем обязательные поля
+                if (record['local_vendor_code'] is not None and
+                        record['order_log_time'] is not None and
+                        record['order_id'] is not None):
+
+                    # Рассчитываем hours_passed
+                    current_time = datetime.datetime.now(datetime.timezone.utc)
+                    order_log_time = record['order_log_time']
+
+                    if isinstance(order_log_time, datetime.datetime):
+                        if order_log_time.tzinfo is None:
+                            order_log_time = order_log_time.replace(tzinfo=datetime.timezone.utc)
+
+                        time_diff = current_time - order_log_time
+                        hours_passed = round(time_diff.total_seconds() / 3600, 2)
+                    else:
+                        # Если время не в правильном формате, пропускаем запись
+                        continue
+
+                    validated_data.append({
+                        'wild': record['local_vendor_code'],
+                        'hours_passed': hours_passed,
+                        'order_id': record['order_id']
+                    })
+
+            return validated_data
+
+    async def get_and_add_in_gc(self):
+        result = await self.get_data_from_db()
+
+        pc_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="макс_часы2",
+                                   spreadsheet="Тест Расчет закупки")
+
+        pc_connect.insert_assembly_data_with_formatting(result)
 
     async def get_all_barcodes_by_article(self):
         tokens = await get_wb_tokens()
