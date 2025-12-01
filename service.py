@@ -77,7 +77,7 @@ class Service:
         result = await self.get_data_from_db()
 
         pc_connect = PCGoogleSheet(creds_json=Setting().CREEDS_FILE_NAME, sheet="макс_часы2",
-                                   spreadsheet="Тест Расчет закупки")
+                                   spreadsheet="Расчет закупки Россия")
 
         pc_connect.insert_assembly_data_with_formatting(result)
 
