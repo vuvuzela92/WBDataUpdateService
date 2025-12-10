@@ -25,7 +25,7 @@ class AnalyticsNMReport:
         response = await self.async_client.get(url=url, headers=self.headers, params=params)
         return {self.account :parse_json(response)}
 
-    async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None):
+    async def get_last_days_revenue_old(self, nm_ids, begin_date, end_date, account=None):
         result_data = {}
         url = self.url.format("detail")
         page = 1
@@ -88,6 +88,90 @@ class AnalyticsNMReport:
                     # TODO
                     pass
         return result_data
+
+    @staticmethod
+    def parse_and_format(date_str):
+        # Парсим даты и форматируем обратно
+
+        try:
+            # Пробуем разные форматы
+            formats = ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"]
+            for fmt in formats:
+                try:
+                    dt = datetime.datetime.strptime(date_str, fmt)
+                    result = dt.strftime("%Y-%m-%d")
+                    if fmt != "%Y-%m-%d":  # Логируем только если был изменен формат
+                        logger.info(f"Форматирована дата: {date_str} -> {result}")
+                    return result
+                except ValueError:
+                    continue
+        except Exception:
+            pass
+        return date_str  # Возвращаем как есть, если не удалось распарсить
+
+    async def get_last_days_revenue(self, nm_ids, begin_date, end_date, account=None):
+        """V2"""
+        result_data = {}
+        begin_date = self.parse_and_format(begin_date)
+        end_date = self.parse_and_format(end_date)
+        url = "https://seller-analytics-api.wildberries.ru/api/analytics/v3/sales-funnel/products"
+        for i_butch in range(0, len(nm_ids), 1000):
+            batch_nm_ids = nm_ids[i_butch:i_butch + 1000]
+            params ={
+                  "selectedPeriod": {
+                    "start": begin_date,
+                    "end": end_date
+                  },
+                "nmIds": batch_nm_ids,
+                  "skipDeletedNm": False,
+                  "limit": 1000,
+                  "offset": 0
+                }
+            for i in range(10):
+
+                try:
+                    async with aiohttp.ClientSession() as session:
+                        async with session.post(url=url, headers=self.headers, json=params, timeout=250) as response:
+                            if response.status == 200:
+                                response_result = await response.json()
+                                for card in response_result['data']['products']:
+                                    selected_period = card["statistic"]["selected"]
+                                    date_obj = datetime.datetime.strptime(selected_period["period"]["start"], "%Y-%m-%d")
+                                    result_data.update({
+                                        card["product"]["nmId"]: {
+                                            "article_id": card["product"]["nmId"],
+                                            "date": date_obj.strftime("%Y-%m-%d"),
+                                            "orders_sum_rub": selected_period["orderSum"],
+                                            "orders_count": selected_period["orderCount"],
+                                            "open_card_count": selected_period["openCount"],
+                                            "add_to_cart_count": selected_period["cartCount"],
+                                            "buyouts_count": selected_period["buyoutCount"],
+                                            "buyouts_sum_rub": selected_period["buyoutSum"],
+                                            "cancel_count": selected_period["cancelCount"],
+                                            "cancel_sum_rub": selected_period["cancelSum"],
+                                        }}
+                                    )
+                                    logger.info(f"i_butch : {i_butch}, len nm_ids:{len(nm_ids)}")
+
+                                break
+                            if response.status in (400, 401) or i == 9:
+                                response_result = await response.json()
+                                logger.info(
+                                    f"[ERROR]{account}|RESPONSE STATUS {response.status} response_result : {response_result}")
+                                break
+                            else:
+                                logger.info(f"[ERROR]{account}|RESPONSE STATUS {response.status}, повторение : {i}")
+                                await asyncio.sleep(63)
+                except asyncio.TimeoutError:
+                    # TODO
+                    pass
+        return result_data
+
+
+
+
+
+
 
 
 class AnalyticsWarehouseLimits:
