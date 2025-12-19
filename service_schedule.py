@@ -22,7 +22,6 @@ from SERVICE.net_profit_from_sales import NetProfitFromSalesService
 from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.fin_reports import FinReportService
-from SERVICE.penalties import PenaltyService
 
 from settings import Setting
 from utils import net_profit_calculation
@@ -247,24 +246,18 @@ async def update_reshipment_status_assembly_tasks():
 @scheduler.scheduled_job(CronTrigger(hour=6, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @log_job
 async def fetch_daily_fin_reports():
-    logger.info(f"Обновление данных по ежедневным финансовым отчетам")
+    logger.info(f"Обновление данных по финансовым отчетам")
     current_datetime = datetime.datetime.today()
     report_service = FinReportService()
-    penalty_service = PenaltyService()
 
     try:
-        await report_service.fetch_daily_fin_reports()
-
-        logger.info("Обновление таблицы штрафов.")
-        await penalty_service.update_penalties_on_db()
-
-        logger.info("Обновление таблицы с аггрегированными данными по ежедневным отчетам.")
-        await report_service.update_daily_fin_reports_agg()
+        # обновляем данные за последние три дня на случай ошибок за предыдущие дни
+        await report_service.update_all_fin_reports(number_of_last_days=3)
     except Exception as e:
         logger.error(f"Необработанное исключение: {e}")
 
     end_time = datetime.datetime.today() - current_datetime
-    logger.info(f"Обновление данных по ежедневным финансовым отчетам завершено. Время выполнения:{end_time}")
+    logger.info(f"Обновление данных по финансовым отчетам завершено. Время выполнения:{end_time}")
 
 
 def job_error_listener(event):

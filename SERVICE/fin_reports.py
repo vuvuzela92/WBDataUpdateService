@@ -1,10 +1,12 @@
 import asyncio
+from datetime import datetime, timedelta
 from typing import Optional
 
 import aiohttp
 
 from settings import settings
 from logger import app_logger as logger
+from SERVICE.penalties import PenaltyService
 
 
 class FinReportService:
@@ -83,16 +85,56 @@ class FinReportService:
 
         return False
 
-    async def fetch_daily_fin_reports(self) -> bool:
+    async def update_all_fin_reports(self, number_of_last_days: int = 1):
+        penalty_service = PenaltyService()
+
+        logger.info("Обновление ежедневных финансовых отчетов.")
+        fetched_reports = await self.fetch_daily_fin_reports(number_of_last_days)
+
+        if not fetched_reports:
+            logger.error("Обновление ежедневных финансовых отчетов завершено с ошибкой.")
+
+        logger.info("Обновление таблицы штрафов.")
+        await penalty_service.update_penalties_on_db()
+
+        logger.info("Обновление таблицы с агрегированными данными по ежедневным отчетам.")
+        updated_reports_agg = await self.update_daily_fin_reports_agg(number_of_last_days)
+
+        if not updated_reports_agg:
+            logger.error("Обновление ежедневных агрегированных отчетов завершено с ошибкой.")
+
+        logger.info("Обновление таблицы с удержаниями по ежедневным отчетам.")
+        updated_deductions = await self.update_daily_fin_reports_deduction(number_of_last_days)
+
+        if not updated_deductions:
+            logger.error("Обновление ежедневных отчетов об удержаниях завершено с ошибкой.")
+
+    async def fetch_daily_fin_reports(self, number_of_last_days: int = 1) -> bool:
+        if number_of_last_days < 1:
+            raise ValueError("number_of_last_days должен быть не меньше 1")
+
+        yesterday = datetime.now().date() - timedelta(days=1)
+        date_from = yesterday - timedelta(days=number_of_last_days - 1)
+
+        date_from_str = date_from.strftime("%Y-%m-%d")
+        date_to_str = yesterday.strftime("%Y-%m-%d")
+
         return await self._make_request(
-            url="fetch_daily_financial_reports",
+            url=f"fetch_daily_financial_reports?date_from={date_from_str}&date_to={date_to_str}",
             method="POST",
             retry_delay=600
         )
 
-    async def update_daily_fin_reports_agg(self) -> bool:
+    async def update_daily_fin_reports_agg(self, number_of_last_days: int = 1) -> bool:
         return await self._make_request(
-            url="update_daily_fin_reports_agg",
+            url=f"update_daily_fin_reports_agg?number_of_last_days={number_of_last_days}",
+            method="POST",
+            retry_delay=30
+        )
+
+    async def update_daily_fin_reports_deduction(self, number_of_last_days: int = 1) -> bool:
+        return await self._make_request(
+            url=f"update_daily_fin_reports_deductions?number_of_last_days={number_of_last_days}",
             method="POST",
             retry_delay=30
         )
