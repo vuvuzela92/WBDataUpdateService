@@ -93,15 +93,17 @@ class AssemblyTaskTable:
                     currency_code, converted_currency_code, cargo_type, full_address, longitude, latitude, is_zero_address
                 )
                 SELECT 
-                    task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid,
+                    task_id, 
+                    -- Берем article_id только если он существует в таблице article, иначе NULL
+                    CASE 
+                        WHEN EXISTS (SELECT 1 FROM article WHERE article.nm_id = temp_assembly_task.article_id)
+                        THEN temp_assembly_task.article_id
+                        ELSE NULL
+                    END as article_id,
+                    vendor_code, date, wb_created_at, supply_id, order_uid, rid,
                     scan_price, color_code, warehouse_id, office_id, chrt_id, price, converted_price,
                     currency_code, converted_currency_code, cargo_type, full_address, longitude, latitude, is_zero_address
                 FROM temp_assembly_task
-                WHERE EXISTS (
-                    SELECT 1
-                    FROM article
-                    WHERE article.nm_id = temp_assembly_task.article_id
-                )
                 ON CONFLICT (task_id) DO UPDATE SET
                     article_id = EXCLUDED.article_id,
                     vendor_code = EXCLUDED.vendor_code,
