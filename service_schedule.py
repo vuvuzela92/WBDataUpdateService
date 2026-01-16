@@ -260,7 +260,7 @@ async def fetch_daily_fin_reports():
     end_time = datetime.datetime.today() - current_datetime
     logger.info(f"Обновление данных по финансовым отчетам завершено. Время выполнения:{end_time}")
 
-@scheduler.scheduled_job(IntervalTrigger(seconds=12), coalesce=True)
+@scheduler.scheduled_job(IntervalTrigger(hours=12), coalesce=True)
 @log_job
 async def create_blocked_products():
     """корутина обновления отчистки таблицы и заполнения по заблокированным товарам"""
