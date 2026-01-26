@@ -245,6 +245,7 @@ async def update_reshipment_status_assembly_tasks():
 
 
 @scheduler.scheduled_job(CronTrigger(hour=6, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=13, minute=5, second=11, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @log_job
 async def fetch_daily_fin_reports():
     logger.info(f"Обновление данных по финансовым отчетам")
@@ -259,6 +260,7 @@ async def fetch_daily_fin_reports():
 
     end_time = datetime.datetime.today() - current_datetime
     logger.info(f"Обновление данных по финансовым отчетам завершено. Время выполнения:{end_time}")
+
 
 @scheduler.scheduled_job(IntervalTrigger(hours=12), coalesce=True)
 @log_job
