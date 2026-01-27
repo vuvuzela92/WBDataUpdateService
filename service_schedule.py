@@ -244,7 +244,7 @@ async def update_reshipment_status_assembly_tasks():
     logger.info(f"Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
 
 
-@scheduler.scheduled_job(CronTrigger(hour=6, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=7, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @scheduler.scheduled_job(CronTrigger(hour=13, minute=5, second=11, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @log_job
 async def fetch_daily_fin_reports():
