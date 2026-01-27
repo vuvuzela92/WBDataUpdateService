@@ -18,3 +18,4 @@ get_data_in_text.py
 1c_data_add.py
 venv/
 get_data_in_db_by_last_hanging_at.py
+guid_search.py
