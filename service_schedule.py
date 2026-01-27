@@ -8,6 +8,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from SERVICE.banned_products import BannedProductsService
 from SERVICE.goods_return import GoodsReturn
 from SERVICE.supplier_incomes import SupplierIncomesService
 from service import Service
@@ -243,7 +244,8 @@ async def update_reshipment_status_assembly_tasks():
     logger.info(f"Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
 
 
-@scheduler.scheduled_job(CronTrigger(hour=6, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=7, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=13, minute=5, second=11, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @log_job
 async def fetch_daily_fin_reports():
     logger.info(f"Обновление данных по финансовым отчетам")
@@ -259,6 +261,14 @@ async def fetch_daily_fin_reports():
     end_time = datetime.datetime.today() - current_datetime
     logger.info(f"Обновление данных по финансовым отчетам завершено. Время выполнения:{end_time}")
 
+
+@scheduler.scheduled_job(IntervalTrigger(hours=12), coalesce=True)
+@log_job
+async def create_blocked_products():
+    """корутина обновления отчистки таблицы и заполнения по заблокированным товарам"""
+    logger.info(f"Обновление данных по заблокированным товарам")
+    await BannedProductsService().truncate_table_banned_products()
+    await BannedProductsService().create_banned_products()
 
 def job_error_listener(event):
     job = scheduler.get_job(event.job_id)
@@ -287,5 +297,5 @@ async def run_scheduler():
 
 if __name__ == "__main__":
     start_time = datetime.datetime.today()
-    logger.info(f"Запуск приложения 🦍")
+    logger.info(f"Запуск приложения 🦍🦒")
     asyncio.run(run_scheduler())

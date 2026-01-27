@@ -1,12 +1,51 @@
 import asyncio
 import datetime
 import aiohttp
+import loguru
+import pydantic
+
+from DATABASE.postgresql.models.banned_products import BannedProductsResponse
 from logger import app_logger as logger
 from response import AsyncHttpClient, parse_json, HttpClient
 
 
-class Analytics:
-    pass
+class AnalyticsWB:
+    def __init__(self, token: str):
+        self._url = "https://seller-analytics-api.wildberries.ru/"
+        self._headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+
+        }
+        self._timeout = 25
+
+    async def ping(self) -> int:
+        """проверка токена на доступы к этой группе эндпоинтов"""
+        url = f"{self._url}ping"
+        async with aiohttp.ClientSession() as session:
+            resp = await session.get(url, headers=self._headers)
+            return resp.status
+
+    async def get_banned_products(self) -> BannedProductsResponse | None:
+        """Получить массив заблокированных товаров, если есть и провалидировать"""
+        url = f"{self._url}api/v1/analytics/banned-products/blocked"
+        async with aiohttp.ClientSession() as session:
+            resp = await session.get(url, headers=self._headers, params={
+                "sort": "nmId",
+                "order": "desc",
+            }, timeout=self._timeout)
+            if resp.status == 200:
+                data = await resp.json()
+                try:
+                    return BannedProductsResponse(**data)
+                except pydantic.ValidationError:
+                    return None
+            loguru.logger.warning({
+                "url": self._url,
+                "status_code": resp.status,
+                "reason": resp.reason,
+            })
+            return None
 
 
 class AnalyticsNMReport:

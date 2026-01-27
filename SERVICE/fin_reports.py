@@ -4,9 +4,10 @@ from typing import Optional
 
 import aiohttp
 
+from DATABASE.database import Database
+from DATABASE.postgresql.repositories.fin_report import FinReportRepository
 from settings import settings
 from logger import app_logger as logger
-from SERVICE.penalties import PenaltyService
 
 
 class FinReportService:
@@ -16,7 +17,7 @@ class FinReportService:
         method: str = "GET",
         max_retry: int = 3,
         retry_delay: int = 60,
-        timeout: int = 120,
+        timeout: int = 180,
         data: Optional[dict] = None
     ) -> bool:
         full_url = "http://{ip}:{port}/api/fin_reports/jobs/{url}".format(
@@ -86,8 +87,6 @@ class FinReportService:
         return False
 
     async def update_all_fin_reports(self, number_of_last_days: int = 1):
-        penalty_service = PenaltyService()
-
         logger.info("Обновление ежедневных финансовых отчетов.")
         fetched_reports = await self.fetch_daily_fin_reports(number_of_last_days)
 
@@ -95,7 +94,7 @@ class FinReportService:
             logger.error("Обновление ежедневных финансовых отчетов завершено с ошибкой.")
 
         logger.info("Обновление таблицы штрафов.")
-        await penalty_service.update_penalties_on_db()
+        await self.update_penalties_on_db()
 
         logger.info("Обновление таблицы с агрегированными данными по ежедневным отчетам.")
         updated_reports_agg = await self.update_daily_fin_reports_agg(number_of_last_days)
@@ -108,6 +107,9 @@ class FinReportService:
 
         if not updated_deductions:
             logger.error("Обновление ежедневных отчетов об удержаниях завершено с ошибкой.")
+
+        logger.info("Обновление таблицы 'Процент выкупа товаров по дням'.")
+        await self.update_buyout_return_percent_on_db()
 
     async def fetch_daily_fin_reports(self, number_of_last_days: int = 1) -> bool:
         if number_of_last_days < 1:
@@ -138,3 +140,13 @@ class FinReportService:
             method="POST",
             retry_delay=30
         )
+
+    async def update_penalties_on_db(self):
+        async with Database() as connection:
+            repository = FinReportRepository(connection)
+            await repository.update_penalties()
+
+    async def update_buyout_return_percent_on_db(self):
+        async with Database() as connection:
+            repository = FinReportRepository(connection)
+            await repository.update_buyout_return_percent()
