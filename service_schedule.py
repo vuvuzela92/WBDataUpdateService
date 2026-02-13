@@ -23,6 +23,7 @@ from SERVICE.net_profit_from_sales import NetProfitFromSalesService
 from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.fin_reports import FinReportService
+from SERVICE.article import ArticleService
 
 from settings import Setting
 from utils import net_profit_calculation
@@ -270,6 +271,7 @@ async def create_blocked_products():
     await BannedProductsService().truncate_table_banned_products()
     await BannedProductsService().create_banned_products()
 
+
 def job_error_listener(event):
     job = scheduler.get_job(event.job_id)
     if job:
@@ -284,6 +286,22 @@ def job_error_listener(event):
         f"Traceback:<blockquote expandable>{html.escape(str(event.traceback))}</blockquote>"
     )
     asyncio.create_task(telegram(error_message))
+
+
+@scheduler.scheduled_job(IntervalTrigger(hours=12), coalesce=True)
+@log_job
+async def update_wb_articles():
+    logger.info(f"Обновление данных карточек ВБ в БД и гугл-таблице...")
+    current_datetime = datetime.datetime.today()
+    article_service = ArticleService()
+
+    try:
+        await article_service.update_articles()
+    except Exception as e:
+        logger.error(f"Необработанное исключение: {e}")
+
+    end_time = datetime.datetime.today() - current_datetime
+    logger.info(f"Обновление данных карточек ВБ в БД и гугл-таблице завершено. Время выполнения:{end_time}")
 
 
 async def run_scheduler():
