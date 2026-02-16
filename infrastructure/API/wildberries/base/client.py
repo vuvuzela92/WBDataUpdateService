@@ -115,7 +115,11 @@ class BaseWBAPIClient(ABC):
         
     async def _get_api_token(self) -> str:
         tokens = await get_wb_tokens()
-        return tokens[self.account_name]
+
+        try:
+            return tokens[self.account_name]
+        except KeyError:
+            return tokens[self.account_name.upper()]
 
     async def _make_request(
             self,

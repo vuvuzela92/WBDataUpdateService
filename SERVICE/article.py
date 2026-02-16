@@ -70,12 +70,10 @@ class ArticleService:
                     account_cards[account] = cards
 
             for account, cards in account_cards.items():
-                account_name = account.upper()
-
                 for card in cards:
                     local_vendor_code = process_local_vendor_code(card.vendor_code)
                     data[card.nm_id] = {
-                        "account": account_name,
+                        "account": account,
                         "vendor_code": card.vendor_code,
                         "local_vendor_code": local_vendor_code,
                     }
@@ -93,7 +91,7 @@ class ArticleService:
             return
 
         records = [
-            (nm_id, item["account"], item["local_vendor_code"], item["vendor_code"])
+            (nm_id, item["account"].upper(), item["local_vendor_code"], item["vendor_code"])
             for nm_id, item in data.items()
         ]
 
@@ -146,7 +144,7 @@ class ArticleService:
             if nm_id not in data:
                 continue
 
-            account_value = data[nm_id]["account"]
+            account_value = data[nm_id]["account"].upper()
             current_value = row[account_idx] if account_idx < len(row) else ""
 
             if current_value == account_value:
