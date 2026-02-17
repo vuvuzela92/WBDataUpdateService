@@ -46,7 +46,7 @@ class UpdateRating:
             Рейтинг в виде числа с плавающей запятой или None, если рейтинг не найден или произошла ошибка.
         """
         try:
-            return response['data']['products'][0]['reviewRating']
+            return response['products'][0]['reviewRating']
         except (KeyError, IndexError):
             logger.warning('Нет данных о рейтинге, отсутствует ключ products или reviewRating')
             return None

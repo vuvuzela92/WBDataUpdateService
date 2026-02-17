@@ -93,15 +93,17 @@ class AssemblyTaskTable:
                     currency_code, converted_currency_code, cargo_type, full_address, longitude, latitude, is_zero_address
                 )
                 SELECT 
-                    task_id, article_id, vendor_code, date, wb_created_at, supply_id, order_uid, rid,
+                    task_id, 
+                    -- Берем article_id только если он существует в таблице article, иначе NULL
+                    CASE 
+                        WHEN EXISTS (SELECT 1 FROM article WHERE article.nm_id = temp_assembly_task.article_id)
+                        THEN temp_assembly_task.article_id
+                        ELSE NULL
+                    END as article_id,
+                    vendor_code, date, wb_created_at, supply_id, order_uid, rid,
                     scan_price, color_code, warehouse_id, office_id, chrt_id, price, converted_price,
                     currency_code, converted_currency_code, cargo_type, full_address, longitude, latitude, is_zero_address
                 FROM temp_assembly_task
-                WHERE EXISTS (
-                    SELECT 1
-                    FROM article
-                    WHERE article.nm_id = temp_assembly_task.article_id
-                )
                 ON CONFLICT (task_id) DO UPDATE SET
                     article_id = EXCLUDED.article_id,
                     vendor_code = EXCLUDED.vendor_code,
@@ -181,3 +183,46 @@ class AssemblyTaskTable:
             result_data[account].append(supply_id)
 
         return result_data
+
+    async def get_hanging_assembly_task(self):
+        query = """
+        --Вот запрос для сверки
+        WITH latest_assembly AS (
+            SELECT DISTINCT ON (a.id)
+                 a.id,
+                 a.nm_id,
+                 a.local_vendor_code,
+                 a.supplier_status,
+                 a.wb_status,
+                 a.created_at_db,
+                 a.created_at as created_at_wb
+            FROM public.assembly_task_status_model a
+            ORDER BY a.id, a.created_at_db DESC
+        ),
+        latest_order_log AS (
+            SELECT DISTINCT ON (o.order_id)
+                 o.order_id,
+                 o.status AS order_log_status,
+                 o.created_at AS order_log_time
+            FROM public.order_status_log o
+            ORDER BY o.order_id, o.created_at DESC
+        )
+        SELECT la.id AS order_id,
+             la.nm_id,
+             la.local_vendor_code,
+             la.supplier_status,
+             la.wb_status,
+             la.created_at_db AS assembly_status_time,
+             lo.order_log_status,
+             lo.order_log_time,
+             la.created_at_wb
+        FROM latest_assembly la
+        INNER JOIN latest_order_log lo
+                ON la.id = lo.order_id
+          where la.wb_status in ('waiting', 'new')
+          AND lo.order_log_status IN ('FICTITIOUS_DELIVERED', 'IN_HANGING_SUPPLY', 'IN_TECHNICAL_SUPPLY', 'NEW')
+        ORDER BY lo.order_log_time desc;
+
+        """
+        result = await self.db.fetch(query)
+        return result

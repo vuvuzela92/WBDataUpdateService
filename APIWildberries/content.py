@@ -127,6 +127,7 @@ class ListOfCardsContent:
         updated_at = None
         cursor_nm_id = None
         while True:
+            logger.info(f"запрос для {account}")
             response = await self.async_client.post(url, headers=self.headers, json=json_obj)
             response_result = parse_json(response)
             total = response_result["cursor"]["total"]

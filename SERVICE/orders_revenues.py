@@ -86,11 +86,13 @@ class OrdersRevenuesService:
         # Получаем текущую дату и время
         current_date = datetime.datetime.now()
         yesterday = current_date - datetime.timedelta(days=1)
-        start_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
-        end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
+        refactor_of_yesterday = datetime.datetime(yesterday.year, yesterday.month, yesterday.day)
+        # end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
+        # end_of_yesterday = start_of_yesterday + datetime.timedelta(days=1) - datetime.timedelta(seconds=1)
+
         # Форматируем даты в нужный формат
-        yesterday_end_date = end_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
-        yesterday_begin_date = start_of_yesterday.strftime("%Y-%m-%d %H:%M:%S")
+        yesterday_end_date = refactor_of_yesterday.strftime("%Y-%m-%d")
+        yesterday_begin_date = refactor_of_yesterday.strftime("%Y-%m-%d")
 
         async with Database() as connection:
             tasks = []

@@ -8,6 +8,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from SERVICE.banned_products import BannedProductsService
 from SERVICE.goods_return import GoodsReturn
 from SERVICE.supplier_incomes import SupplierIncomesService
 from service import Service
@@ -22,7 +23,7 @@ from SERVICE.net_profit_from_sales import NetProfitFromSalesService
 from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.fin_reports import FinReportService
-from SERVICE.penalties import PenaltyService
+from SERVICE.article import ArticleService
 
 from settings import Setting
 from utils import net_profit_calculation
@@ -36,6 +37,11 @@ scheduler = AsyncIOScheduler(job_defaults={'misfire_grace_time': 1000, 'max_inst
 async def actualize_marketplace_incomes_data():
     service = SupplierIncomesService()
     await service.get_supplier_incomes_data()
+
+@scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
+async def add_data_about_hanging_assembly_task():
+    service = Service()
+    await service.get_and_add_in_gc()
 
 @scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
 async def actualize_goods_returns_in_db():
@@ -226,7 +232,7 @@ async def add_data_from_table_by_buyouts():
         # получаем данные с таблицы net_profit_from_sales за последние 30 дней
         result = await net_profit_from_sales.get_net_profit_from_sales_data_by_db_latest_days(db=connection)
 
-    await gs_service.update_revenue_rows(result)
+    await gs_service.update_revenue_rows(result,batch_update=True)
 
 
 @scheduler.scheduled_job(IntervalTrigger(minutes=30), coalesce=True)
@@ -239,24 +245,31 @@ async def update_reshipment_status_assembly_tasks():
     logger.info(f"Актуализация рейтинга товаров завершена. Время выполнения:{end_time}")
 
 
-@scheduler.scheduled_job(CronTrigger(hour=6, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=7, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=13, minute=5, second=11, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @log_job
 async def fetch_daily_fin_reports():
-    logger.info(f"Обновление данных по ежедневным финансовым отчетам")
+    logger.info(f"Обновление данных по финансовым отчетам")
     current_datetime = datetime.datetime.today()
     report_service = FinReportService()
-    penalty_service = PenaltyService()
 
     try:
-        await report_service.fetch_daily_fin_reports()
-
-        logger.info("Обновление таблицы штрафов.")
-        await penalty_service.update_penalties_on_db()
+        # обновляем данные за последние три дня на случай ошибок за предыдущие дни
+        await report_service.update_all_fin_reports(number_of_last_days=3)
     except Exception as e:
         logger.error(f"Необработанное исключение: {e}")
 
     end_time = datetime.datetime.today() - current_datetime
-    logger.info(f"Обновление данных по ежедневным финансовым отчетам завершено. Время выполнения:{end_time}")
+    logger.info(f"Обновление данных по финансовым отчетам завершено. Время выполнения:{end_time}")
+
+
+@scheduler.scheduled_job(IntervalTrigger(hours=12), coalesce=True)
+@log_job
+async def create_blocked_products():
+    """корутина обновления отчистки таблицы и заполнения по заблокированным товарам"""
+    logger.info(f"Обновление данных по заблокированным товарам")
+    await BannedProductsService().truncate_table_banned_products()
+    await BannedProductsService().create_banned_products()
 
 
 def job_error_listener(event):
@@ -275,6 +288,22 @@ def job_error_listener(event):
     asyncio.create_task(telegram(error_message))
 
 
+@scheduler.scheduled_job(IntervalTrigger(hours=12), coalesce=True)
+@log_job
+async def update_wb_articles():
+    logger.info(f"Обновление данных карточек ВБ в БД и гугл-таблице...")
+    current_datetime = datetime.datetime.today()
+    article_service = ArticleService()
+
+    try:
+        await article_service.update_articles()
+    except Exception as e:
+        logger.error(f"Необработанное исключение: {e}")
+
+    end_time = datetime.datetime.today() - current_datetime
+    logger.info(f"Обновление данных карточек ВБ в БД и гугл-таблице завершено. Время выполнения:{end_time}")
+
+
 async def run_scheduler():
     scheduler.add_listener(job_error_listener, EVENT_JOB_ERROR)
     scheduler.start()
@@ -286,5 +315,5 @@ async def run_scheduler():
 
 if __name__ == "__main__":
     start_time = datetime.datetime.today()
-    logger.info(f"Запуск приложения 🦍")
+    logger.info(f"Запуск приложения 🦍🦒")
     asyncio.run(run_scheduler())

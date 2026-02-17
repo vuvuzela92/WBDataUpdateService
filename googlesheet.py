@@ -131,6 +131,46 @@ class PCGoogleSheet:
         logger.info("Не удалось подключиться к Google Sheets после 10 попыток.")
         raise Exception("Не удалось подключиться к Google Sheets после 10 попыток.")
 
+    def insert_assembly_data_with_formatting(self, validated_data: List[Dict[str, Any]]) -> bool:
+        """
+        Вставляет валидированные данные в Google таблицу одним запросом
+
+        Args:
+            validated_data: Валидированные данные из функции validate_assembly_data
+                           Формат: [{'wild': 'code', 'hours_passed': 12.5, 'order_id': 'id'}, ...]
+
+        Returns:
+            bool: True если успешно, False если ошибка
+        """
+        try:
+            # Подготавливаем данные для вставки
+            headers = [['wild', 'hours_passed', 'order_id']]
+            data_rows = []
+
+            for item in validated_data:
+                data_rows.append([
+                    item.get('wild', ''),
+                    item.get('hours_passed', 0),
+                    item.get('order_id', '')
+                ])
+
+            # Объединяем заголовки и данные в один массив
+            all_data = headers + data_rows
+
+            # Очищаем лист и вставляем все данные одним запросом
+            self.sheet.clear()
+            self.sheet.update('A1', all_data)
+
+            print(f"Успешно вставлено {len(validated_data)} записей в Google таблицу")
+            return True
+
+        except gspread.exceptions.APIError as e:
+            print(f"Ошибка Google Sheets API при вставке данных: {e}")
+            return False
+        except Exception as e:
+            print(f"Неожиданная ошибка при вставке в Google таблицу: {e}")
+            return False
+
     def mark_deleted_products(self, article_list: list, article_column: str = "Артикул", ad_column: str = "Реклама"):
         """
         Помечает товары как удаленные в столбце "Реклама" если их артикулы есть в списке.
@@ -180,12 +220,6 @@ class PCGoogleSheet:
         except Exception as e:
             logger.error(f"Ошибка при обновлении товаров: {e}")
             return False
-
-
-
-
-
-
 
     def get_article_managers(self):
         all_data = self.sheet.get_all_values()
@@ -486,7 +520,7 @@ class PCGoogleSheet:
         # self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
 
     @retry_on_quota_exceeded_async()
-    async def update_revenue_rows(self, data_json, table_id="Артикул"):
+    async def update_revenue_rows(self, data_json, table_id="Артикул", batch_update=False):
         data = self.sheet.get_all_records(expected_headers=[])
         df = pd.DataFrame(data)
 
@@ -518,7 +552,10 @@ class PCGoogleSheet:
                         column_letter = column_index_to_letter(column_index)
                         updates.append({'range': f'{column_letter}{row_number}', 'values': [[row[column]]]})
 
-        # self.sheet.batch_update(updates)
+        if batch_update:
+            self.sheet.batch_update(updates)
+            logger.info(f"Актуализированы данные по '{table_id}'")
+            return None
         safe_batch_update(
             sheet=self.sheet,
             updates=updates,
@@ -526,7 +563,7 @@ class PCGoogleSheet:
             max_retries=5,  # Можно настроить количество попыток
         )
         logger.info(f"Актуализированы данные по '{table_id}'")
-
+        return None
 
     async def check_quota(self):
         try:
@@ -537,6 +574,7 @@ class PCGoogleSheet:
         except Exception as e:
             print(f"Ошибка тестового запроса: {e}")
             return False
+
     # async def get_cost_price_by_articles(self):
     #     data = self.sheet.get_all_records()
     #     pd_data = pandas.DataFrame(data)
@@ -1041,8 +1079,6 @@ class PCGoogleSheet:
         # # Создание DataFrame с указанными заголовками
         # df_existing = pd.DataFrame(records, columns=headers)
 
-
-
     def get_row_values_by_headers(self, header_row_index, headers):
         """
         Получает значения из указанных столбцов (по названиям) в конкретной строке.
@@ -1085,6 +1121,8 @@ class PCGoogleSheet:
                 result.append(a)
 
         return result
+
+
 def update_columns_in_purchase_calculation(worksheet_name="Продажи"):
     # Дает права на взаимодействие с гугл-таблицами
     gc = gspread.service_account(filename='creds.json')
