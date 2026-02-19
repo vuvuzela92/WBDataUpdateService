@@ -50,7 +50,8 @@ class ListOfCardsContent:
                             "Баркод": card["sizes"][0]["skus"][-1],
                             "wild": process_local_vendor_code(card["vendorCode"]),
                             "vendor_code": card["vendorCode"],
-                            "account": account
+                            "account": account,
+                            "chrt_id": card["sizes"]["chrtID"],
                         }
                         if only_edits_data is False:
                             photo = "НЕТ"
@@ -149,7 +150,8 @@ class ListOfCardsContent:
                         "vendor_code": card["vendorCode"],
                         "account": account,
                         "skus": card["sizes"][0]["skus"],
-                        "weight_brutto": card["dimensions"]["weightBrutto"]
+                        "weight_brutto": card["dimensions"]["weightBrutto"],
+                        "chrt_id": card["sizes"][0]["chrtID"]
                     }
                     photo = "НЕТ"
                     if "photos" in card:
