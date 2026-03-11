@@ -37,7 +37,7 @@ class AnalyticsWB:
             if resp.status == 200:
                 data = await resp.json()
                 try:
-                    return BannedProductsResponse(**{"report": data})
+                    return BannedProductsResponse(**data)
                 except pydantic.ValidationError:
                     return None
             loguru.logger.warning({
