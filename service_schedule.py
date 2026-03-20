@@ -24,6 +24,7 @@ from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.fin_reports import FinReportService
 from SERVICE.article import ArticleService
+from SERVICE.product_wb_health_analitics import ProductWBHealthAnalyticsService
 
 from settings import Setting
 from utils import net_profit_calculation
@@ -304,9 +305,25 @@ async def update_wb_articles():
     logger.info(f"Обновление данных карточек ВБ в БД и гугл-таблице завершено. Время выполнения:{end_time}")
 
 
+@scheduler.scheduled_job(IntervalTrigger(minutes=5), coalesce=True)
+@log_job
+async def update_wb_articles():
+    logger.info(f"Обновление статистики по карточкам товаров по аккаунтам...")
+    current_datetime = datetime.datetime.today()
+
+    try:
+        await ProductWBHealthAnalyticsService.refresh()
+    except Exception as e:
+        logger.error(f"Необработанное исключение: {e}")
+
+    end_time = datetime.datetime.today() - current_datetime
+    logger.info(f"Обновление статистики по карточкам товаров по аккаунтам завершено. Время выполнения:{end_time}")
+
+
 async def run_scheduler():
     scheduler.add_listener(job_error_listener, EVENT_JOB_ERROR)
     scheduler.start()
+
     try:
         await asyncio.Event().wait()
     except (KeyboardInterrupt, SystemExit):
