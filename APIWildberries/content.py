@@ -151,7 +151,10 @@ class ListOfCardsContent:
                         "account": account,
                         "skus": card["sizes"][0]["skus"],
                         "weight_brutto": card["dimensions"]["weightBrutto"],
-                        "chrt_id": card["sizes"][0]["chrtID"]
+                        "chrt_id": card["sizes"][0]["chrtID"],
+                        "wb_name": card.get("title"),
+                        "wb_description": card.get("description"),
+                        "vat_rate": self.extract_vat_rate(card),
                     }
                     photo = "НЕТ"
                     if "photos" in card:
@@ -230,3 +233,22 @@ class ListOfCardsContent:
                 json_obj["settings"]["cursor"].update(update_data)
         logger.info(f"account: {account} ,len(card_result_for_match): {len(card_result_for_match)}")
         return card_result_for_match
+
+    @staticmethod
+    def extract_vat_rate(card: dict) -> int | None:
+        """Извлечь значение НДС из характеристик карточки товара."""
+        vat_char_id = 15001405
+        
+        value = next(
+            (
+                ch["value"]
+                for ch in card.get("characteristics", []) 
+                if ch.get("id", -1) == vat_char_id
+            )
+        , None)
+
+        if value and isinstance(value, list):
+            try:
+                return int(value[0])
+            except:
+                return None
