@@ -307,7 +307,7 @@ async def update_wb_articles():
 
 @scheduler.scheduled_job(IntervalTrigger(minutes=5), coalesce=True)
 @log_job
-async def update_wb_articles():
+async def update_product_wb_health_analitics():
     logger.info(f"Обновление статистики по карточкам товаров по аккаунтам...")
     current_datetime = datetime.datetime.today()
 
