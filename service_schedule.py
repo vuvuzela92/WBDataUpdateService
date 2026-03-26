@@ -264,13 +264,18 @@ async def fetch_daily_fin_reports():
     logger.info(f"Обновление данных по финансовым отчетам завершено. Время выполнения:{end_time}")
 
 
-@scheduler.scheduled_job(IntervalTrigger(hours=12), coalesce=True)
+@scheduler.scheduled_job(IntervalTrigger(minutes=1), coalesce=True)
 @log_job
 async def create_blocked_products():
     """корутина обновления отчистки таблицы и заполнения по заблокированным товарам"""
     logger.info(f"Обновление данных по заблокированным товарам")
+    current_datetime = datetime.datetime.today()
+
     await BannedProductsService().truncate_table_banned_products()
     await BannedProductsService().create_banned_products()
+
+    end_time = datetime.datetime.today() - current_datetime
+    logger.info(f"Обновление данных по заблокированным товарам завершено. Время выполнения:{end_time}")
 
 
 def job_error_listener(event):

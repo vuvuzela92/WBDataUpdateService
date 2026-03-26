@@ -13,9 +13,11 @@ class BannedProductsService:
         for k, v in tokens.items():
             unit = AnalyticsWB(v)
             response = await unit.get_banned_products()
+
             if response is not None:
                 for item in response.report:
                     data.append((k, item.brand, item.nmId, item.title, item.vendorCode, item.reason))
+
         async with Database() as connection:
             repo = BannedProductsRepository(connection)
             await repo.create_banned_product(data)
