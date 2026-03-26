@@ -309,11 +309,15 @@ class Service:
         """Обновление состояния данных карточек по всем кабинетам"""
         logger.info("Обновление состояния данных карточек по всем кабинетам в бд")
         time_start = datetime.datetime.today()
+
+        # получение словаря ЛК: артикулы из гугл таблицы
         account_articles = PCGoogleSheet(
             spreadsheet=Setting().UNIT_SPREADSHEET,
             sheet=Setting().UNIT_SHEET,
             creds_json=Setting().CREEDS_FILE_NAME
         ).create_lk_articles_list()
+
+        # задачи по получению актуальных данных по карточкам товаров по аккаунтам
         tasks = []
         for account, nm_ids in account_articles.items():
             tokens = await get_wb_tokens()
@@ -332,10 +336,13 @@ class Service:
         to_update_unit_economics = []
         current_time = datetime.datetime.today()
 
+        # получение закупочных цен из бд
         async with Database() as db:
             async with db.acquire() as conn:
                 cost_price = await CostPriceTable(db=conn).get_current_data()
                 cost_price_model = CostPriceDBContainer(cost_price)  # получение закупочной стоимости по wild
+
+        # обработка полученных данных с кабинетов по карточкам
         for results in together_results:
             for article, card_data in results.items():
                 try:
@@ -369,6 +376,8 @@ class Service:
                     )
                 except KeyError as e:
                     logger.warning(f"Error in -func actualize_card_data_in_db {article} : {e}")
+
+        # обновление данных в БД
         async with Database() as db:
             async with db.acquire() as connection:
                 async with connection.transaction():
@@ -549,20 +558,34 @@ class Service:
               skus, photo_link, logistic_from_wb_wh_to_opp, commission_wb, price, discount, subject_name, chrt_id,
               wb_name, wb_description, vat_rate
         """
+        # клиент по карточкам
         wb_api_content = ListOfCardsContent(token=token)
+
+        # клиент по ценам
         wb_api_price_and_discount = ListOfGoodsPricesAndDiscounts(token=token)
+
+        # клиент по тарифам
         commission_traffics = CommissionTariffs(token=token)
 
+        # задача получить список карточек
         task1 = wb_api_content.get_list_of_cards_async(nm_ids_list=articles, limit=100, account=account)
         # task1 = wb_api_content.get_all_list_of_cards_async(account=account) # получение всех карточек
+
+        # задача получить цены и скидки
         task2 = wb_api_price_and_discount.get_log_for_nm_ids_async(filter_nm_ids=articles, account=account)
+        
+        # задача получить данные о тарифах
         task3 = commission_traffics.get_tariffs_box_from_marketplace_async()
 
         card_from_nm_ids_filter, goods_nm_ids, current_tariffs_data = await asyncio.gather(task1, task2, task3)
 
+        # объединяем данные карточек с ценами и скидками
         merge_json_data = merge_dicts(goods_nm_ids, card_from_nm_ids_filter)
 
+        # список всех наименований предметов из карточек
         subject_names = set()  # итог всех полученных с карточек предметов
+        
+        # Расчет логистики к каждой карточке
         for article, data in merge_json_data.items():
             if "local_vendor_code" in data and data["local_vendor_code"] != "не найдено":
                 subject_names.add(data["subject_name"])  # собираем множество с предметами
@@ -573,6 +596,7 @@ class Service:
                     height=int(data['height']),
                     length=int(data['length']),
                     width=int(data['width']), )
+
                 # добавляем результат вычислений в итоговые данные
                 data["logistic_from_wb_wh_to_opp"] = result_log_value
             else:
@@ -583,11 +607,14 @@ class Service:
             subject_commissions = await commission_traffics.get_commission_on_subject_async(subject_names=subject_names)
         except Exception as e:
             logger.error(e)
+        
+        # добавление информации о коммиссии ВБ ко всем карточкам
         for card in merge_json_data.values():
             if subject_commissions is not None:
                 for sc in subject_commissions.items():
                     if "subject_name" in card and sc[0] == card["subject_name"]:
                         card["commission_wb"] = sc[1]
+
         return merge_json_data
 
 
