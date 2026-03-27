@@ -4,7 +4,7 @@ import time
 
 import aiohttp
 import requests
-from requests import Response, Session
+from requests.sessions import Session
 from typing import Any, Dict, Optional
 from logger import app_logger as logger
 
@@ -19,7 +19,6 @@ class HttpClient:
         """
         self.timeout: int = timeout
         self.retries: int = retries
-        self.session: Session = Session()
         self.delay: int = delay
 
     def _make_request(self, method: str, url: str, **kwargs: object) -> str | None:
@@ -31,15 +30,20 @@ class HttpClient:
         Returns:
             Объект ответа, если запрос успешен, иначе None.
         """
-        for attempt in range(self.retries):
-            try:
-                response: Response = self.session.request(method, url, timeout=self.timeout, **kwargs)
-                response.raise_for_status()
-                return response.text
-            except requests.RequestException as e:
-                logger.warning(f"Попытка {attempt + 1}: Ошибка во время {method} {url} - {e}")
-                time.sleep(self.delay)
-        return None
+        with Session() as session:
+            for attempt in range(self.retries):
+                response = None
+                try:
+                    response = session.request(method, url, timeout=self.timeout, **kwargs)
+                    response.raise_for_status()
+                    return response.text
+                except requests.RequestException as e:
+                    logger.warning(f"Попытка {attempt + 1}: Ошибка во время {method} {url} - {e}")
+                    time.sleep(self.delay)
+                finally:
+                    if response is not None:
+                        response.close()
+            return None
 
     def request(self, method: str, url: str, params: Optional[Dict[str, Any]] = None,
                 json: Optional[Dict[str, Any]] = None, data: Optional[Dict[str, Any]] = None,
