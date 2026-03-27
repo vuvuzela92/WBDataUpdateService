@@ -2,6 +2,8 @@ import datetime
 import asyncio
 from pprint import pprint
 
+import aiohttp
+
 from DATABASE.postgresql.models.cost_price import CostPriceDBContainer
 from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
 from DATABASE.postgresql.repositories.assembly_task import AssemblyTaskTable
@@ -32,6 +34,9 @@ from DATABASE.database import Database
 
 from DATABASE.postgresql.repositories.net_profit_from_sales import NetProfitFromSalesTable
 from DATABASE.postgresql.repositories.cost_price import CostPriceTable
+
+from infrastructure.API.wildberries.content.cards import CardsWBAPI
+from infrastructure.API.wildberries.content.schemes.card import Card
 
 from logger import app_logger as logger
 
@@ -311,25 +316,28 @@ class Service:
         time_start = datetime.datetime.today()
 
         # получение словаря ЛК: артикулы из гугл таблицы
-        account_articles = PCGoogleSheet(
-            spreadsheet=Setting().UNIT_SPREADSHEET,
-            sheet=Setting().UNIT_SHEET,
-            creds_json=Setting().CREEDS_FILE_NAME
-        ).create_lk_articles_list()
+        # account_articles = PCGoogleSheet(
+        #     spreadsheet=Setting().UNIT_SPREADSHEET,
+        #     sheet=Setting().UNIT_SHEET,
+        #     creds_json=Setting().CREEDS_FILE_NAME
+        # ).create_lk_articles_list()
+
 
         # задачи по получению актуальных данных по карточкам товаров по аккаунтам
         tasks = []
-        for account, nm_ids in account_articles.items():
-            tokens = await get_wb_tokens()
-            token = tokens[account.capitalize()]
-            task = asyncio.create_task(self.get_actually_data_by_account(
-                token=token,
-                account=account,
-                articles=nm_ids
-            ))
-            tasks.append(task)
+        tokens = await get_wb_tokens()
 
-        together_results = await asyncio.gather(*tasks)
+        async with aiohttp.ClientSession() as session:
+            for account, token in tokens.items():
+                task = asyncio.create_task(self.get_actually_data_by_account(
+                    token=token,
+                    account=account,
+                    session=session,
+                ))
+
+                tasks.append(task)
+
+            together_results = await asyncio.gather(*tasks)
 
         to_update_card_data = []
         to_update_article = []
@@ -552,35 +560,38 @@ class Service:
             cost_price_table = CostPriceTable(db=connection)
             await cost_price_table.insert_new_data(result)
 
-    async def get_actually_data_by_account(self, account, token, articles):
+    async def get_actually_data_by_account(
+            self,
+            account: str,
+            token: str, 
+            session: aiohttp.ClientSession,
+    ):
         """Получение данных по кабинету:
               article_id, account, length, width, height, barcode, local_vendor_code, vendor_code,
               skus, photo_link, logistic_from_wb_wh_to_opp, commission_wb, price, discount, subject_name, chrt_id,
               wb_name, wb_description, vat_rate
         """
-        # клиент по карточкам
-        wb_api_content = ListOfCardsContent(token=token)
 
-        # клиент по ценам
+        wb_api_cards = CardsWBAPI(session=session, account_name=account)
         wb_api_price_and_discount = ListOfGoodsPricesAndDiscounts(token=token)
-
-        # клиент по тарифам
         commission_traffics = CommissionTariffs(token=token)
 
-        # задача получить список карточек
-        task1 = wb_api_content.get_list_of_cards_async(nm_ids_list=articles, limit=100, account=account)
-        # task1 = wb_api_content.get_all_list_of_cards_async(account=account) # получение всех карточек
+        all_cards = await wb_api_cards.get_all_cards()
+        all_nm_ids = {card.nm_id for card in all_cards}
 
-        # задача получить цены и скидки
-        task2 = wb_api_price_and_discount.get_log_for_nm_ids_async(filter_nm_ids=articles, account=account)
-        
-        # задача получить данные о тарифах
-        task3 = commission_traffics.get_tariffs_box_from_marketplace_async()
+        async with asyncio.TaskGroup() as group:
+            all_prices_discount_task = group.create_task(
+                wb_api_price_and_discount.get_log_for_nm_ids_async(filter_nm_ids=list(all_nm_ids), account=account)
+            )
+            all_tariffes_task = group.create_task(commission_traffics.get_tariffs_box_from_marketplace_async())
 
-        card_from_nm_ids_filter, goods_nm_ids, current_tariffs_data = await asyncio.gather(task1, task2, task3)
+        # полученые результаты клиентов
+        all_prices_discount = all_prices_discount_task.result()
+        all_tariffes = all_tariffes_task.result()
+
 
         # объединяем данные карточек с ценами и скидками
-        merge_json_data = merge_dicts(goods_nm_ids, card_from_nm_ids_filter)
+        merge_json_data = merge_dicts(all_prices_discount, all_cards)
 
         # список всех наименований предметов из карточек
         subject_names = set()  # итог всех полученных с карточек предметов
@@ -591,8 +602,8 @@ class Service:
                 subject_names.add(data["subject_name"])  # собираем множество с предметами
                 result_log_value = calculate_sum_for_logistic(
                     # на лету считаем "Логистика от склада WB до ПВЗ"
-                    for_one_liter=float(current_tariffs_data["boxDeliveryBase"].replace(',', '.')),
-                    next_liters=float(current_tariffs_data["boxDeliveryLiter"].replace(',', '.')),
+                    for_one_liter=float(all_tariffes["boxDeliveryBase"].replace(',', '.')),
+                    next_liters=float(all_tariffes["boxDeliveryLiter"].replace(',', '.')),
                     height=int(data['height']),
                     length=int(data['length']),
                     width=int(data['width']), )
