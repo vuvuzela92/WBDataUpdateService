@@ -108,14 +108,16 @@ async def actualize_gsheet_data_by_anp_and_orders_revenues():
         sheet=Setting().UNIT_SHEET,
         creds_json=Setting().CREEDS_FILE_NAME
     )
-    await gs_service_main.update_revenue_rows(result_to_update['unit_data'])
+    unit_data = {str(k): v for k, v in result_to_update['unit_data'].items()}
+    gs_service_main.insert_wild_data_correct(data_dict=unit_data,sheet_header = "артикул")
     logger.info("Актуализируем данные по заказам в листе Количество заказов")
     gs_service_orders = PCGoogleSheet(
         spreadsheet=Setting().UNIT_SPREADSHEET,
         sheet=Setting().UNIT_ORDERS_COUNT_SHEET,
         creds_json=Setting().CREEDS_FILE_NAME
     )
-    await gs_service_orders.update_revenue_rows(result_to_update['orders_data'])
+    orders_data = {str(k): v for k, v in result_to_update['orders_data'].items()}
+    gs_service_orders.insert_wild_data_correct(data_dict=orders_data,sheet_header = "артикул")
 
 
 @scheduler.scheduled_job(CronTrigger(hour=7, minute=1, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)

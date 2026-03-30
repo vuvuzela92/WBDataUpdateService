@@ -19,3 +19,6 @@ get_data_in_text.py
 venv/
 get_data_in_db_by_last_hanging_at.py
 guid_search.py
+add_data_from_table_by_buyouts_to_many_days.py
+analitycs_snapshot.py
+wb_sales_count.py
