@@ -40,9 +40,11 @@ class CardData:
 
     async def update_card_data(self, data):
         query = """
-        INSERT INTO card_data (article_id, barcode,commission_wb, discount, height, length, 
-                                logistic_from_wb_wh_to_opp, photo_link, price, subject_name, width, last_update_time, weight_brutto, chrt_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        INSERT INTO card_data (article_id, barcode, commission_wb, discount, height, length, 
+                                logistic_from_wb_wh_to_opp, photo_link, price, subject_name,
+                                width, last_update_time, weight_brutto, chrt_id,
+                                wb_name, wb_description, vat_rate)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
         ON CONFLICT (article_id) DO UPDATE 
         SET barcode = COALESCE(card_data.barcode, EXCLUDED.barcode),
             commission_wb = EXCLUDED.commission_wb,
@@ -56,7 +58,10 @@ class CardData:
             width = EXCLUDED.width,
             last_update_time = EXCLUDED.last_update_time,
             weight_brutto = EXCLUDED.weight_brutto,
-            chrt_id = EXCLUDED.chrt_id;                 
+            chrt_id = EXCLUDED.chrt_id,
+            wb_name = EXCLUDED.wb_name,
+            wb_description = EXCLUDED.wb_description,
+            vat_rate = EXCLUDED.vat_rate;                 
         """
         await self.db.executemany(query, data)
 

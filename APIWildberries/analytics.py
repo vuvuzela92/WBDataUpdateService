@@ -34,6 +34,7 @@ class AnalyticsWB:
                 "sort": "nmId",
                 "order": "desc",
             }, timeout=self._timeout)
+
             if resp.status == 200:
                 data = await resp.json()
                 try:
@@ -45,6 +46,7 @@ class AnalyticsWB:
                 "status_code": resp.status,
                 "reason": resp.reason,
             })
+
             return None
 
 

@@ -349,7 +349,9 @@ class Service:
                          card_data.get('logistic_from_wb_wh_to_opp', None), card_data.get('photo_link', None),
                          card_data.get('price', None),
                          card_data.get('subject_name', None), card_data.get('width', None),
-                         current_time, card_data['weight_brutto'], card_data.get('chrt_id',None))
+                         current_time, card_data['weight_brutto'], card_data.get('chrt_id', None),
+                         card_data.get("wb_name", None), card_data.get("wb_description", None), 
+                         card_data.get("vat_rate", None))
                     )
                     cost_price = cost_price_model.local_vendor_code.get(card_data['local_vendor_code'],
                                                                         None)  # получение закупочной стоимости
@@ -544,7 +546,8 @@ class Service:
     async def get_actually_data_by_account(self, account, token, articles):
         """Получение данных по кабинету:
               article_id, account, length, width, height, barcode, local_vendor_code, vendor_code,
-              skus, photo_link, logistic_from_wb_wh_to_opp, commission_wb, price, discount, subject_name,chrt_id
+              skus, photo_link, logistic_from_wb_wh_to_opp, commission_wb, price, discount, subject_name, chrt_id,
+              wb_name, wb_description, vat_rate
         """
         wb_api_content = ListOfCardsContent(token=token)
         wb_api_price_and_discount = ListOfGoodsPricesAndDiscounts(token=token)

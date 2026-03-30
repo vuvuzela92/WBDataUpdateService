@@ -17,3 +17,12 @@ class BannedProductsResponse(BaseModel):
 class BannedProductsWithDate(BannedProducts):
     """Схема продуктов в бане с датой"""
     created_at: datetime.date
+
+class BannedProductDB(BaseModel):
+    brand: str
+    wb_account: str
+    nm_id: int
+    title: str
+    vendor_code: str
+    reason: str
+    created_at: datetime.date
