@@ -519,6 +519,152 @@ class PCGoogleSheet:
         # self.sheet.update('A1', updated_values, value_input_option='USER_ENTERED')
         # self.sheet.update('A1', updated_formulas, value_input_option='USER_ENTERED')
 
+    @staticmethod
+    def get_column_letter(col_idx: int) -> str:
+        """Конвертирует индекс колонки в букву (A, B, C, ...)"""
+        result = ""
+        while col_idx > 0:
+            col_idx, remainder = divmod(col_idx - 1, 26)
+            result = chr(65 + remainder) + result
+        return result
+
+    def insert_wild_data_correct(self, data_dict: dict, sheet_header="wild") -> None:
+        """
+        Оптимизированная версия - обновляет данные целыми столбцами.
+        """
+        try:
+            # Получаем заголовки таблицы
+            headers = self.sheet.row_values(1)
+            print(headers)
+
+            # Находим индекс колонки wild
+            wild_col_idx = None
+            for idx, header in enumerate(headers):
+                if sheet_header in header.lower():
+                    wild_col_idx = idx
+                    print(wild_col_idx)
+
+            if wild_col_idx is None:
+                logger.error(f"Колонка {sheet_header} не найдена в таблице")
+                return
+
+            # Находим индексы и диапазон наших целевых колонок
+            # target_headers = list(next(iter(data_dict.values())).keys()) if data_dict else []
+            target_headers = list(set().union(*data_dict.values())) if data_dict else []
+            # === ДОБАВЛЕННЫЕ ЛОГИ ===
+            logger.info(f"target_headers из data_dict: {target_headers}")
+
+            target_indices = []
+
+            for header in target_headers:
+                if header in headers:
+                    target_indices.append(headers.index(header))
+                    logger.info(f"Найден заголовок '{header}' в таблице, индекс: {headers.index(header)}")
+                else:
+                    logger.warning(f"Заголовок '{header}' НЕ найден в таблице!")
+
+            logger.info(f"target_indices: {target_indices}")
+            logger.info(f"Найденные заголовки: {[headers[i] for i in target_indices]}")
+            # === КОНЕЦ ЛОГОВ ===
+
+            if not target_indices:
+                logger.error("Целевые заголовки не найдены в таблице")
+                return
+
+            # Сортируем индексы и проверяем, что они идут подряд
+            target_indices.sort()
+            is_consecutive = all(target_indices[i] + 1 == target_indices[i + 1]
+                                 for i in range(len(target_indices) - 1))
+
+            # Получаем все данные таблицы
+            all_data = self.sheet.get_all_values()
+
+            # Создаем матрицу для обновления (строки x колонки)
+            updates = []
+
+            if is_consecutive and len(target_indices) > 1:
+                # ОПТИМИЗАЦИЯ: обновляем целым диапазоном столбцов
+                start_col = target_indices[0]
+                end_col = target_indices[-1]
+
+                # ПРАВИЛЬНО формируем диапазон: "AX2:BA5886"
+                start_col_letter = self.get_column_letter(start_col + 1)
+                end_col_letter = self.get_column_letter(end_col + 1)
+                update_range = f"{start_col_letter}2:{end_col_letter}{len(all_data)}"
+
+                logger.info(f"Обновляем диапазон: {update_range}")
+
+                # Создаем матрицу обновлений
+                update_matrix = [['' for _ in range(len(target_indices))] for _ in range(len(all_data) - 1)]
+
+                # Заполняем матрицу данными
+                for row_idx in range(1, len(all_data)):
+                    row = all_data[row_idx]
+                    if len(row) > wild_col_idx:
+                        current_wild = row[wild_col_idx]
+                        if current_wild in data_dict:
+                            wild_data = data_dict[current_wild]
+                            for i, col_idx in enumerate(target_indices):
+                                header = headers[col_idx]
+                                if header in wild_data:
+                                    update_matrix[row_idx - 1][i] = wild_data[header]
+                                else:
+                                    # Сохраняем оригинальное значение если нет в словаре
+                                    update_matrix[row_idx - 1][i] = row[col_idx] if col_idx < len(row) else ''
+                        else:
+                            # Сохраняем оригинальные значения для строк без совпадения
+                            for i, col_idx in enumerate(target_indices):
+                                update_matrix[row_idx - 1][i] = row[col_idx] if col_idx < len(row) else ''
+                    else:
+                        # Для строк без wild данных
+                        for i, col_idx in enumerate(target_indices):
+                            update_matrix[row_idx - 1][i] = row[col_idx] if col_idx < len(row) else ''
+
+                updates.append({
+                    'range': update_range,
+                    'values': update_matrix
+                })
+            else:
+                # Если колонки не подряд, обновляем каждую колонку отдельно
+                for col_idx in target_indices:
+                    header = headers[col_idx]
+                    col_letter = self.get_column_letter(col_idx + 1)
+                    # ПРАВИЛЬНЫЙ формат: "AX2:AX5886"
+                    col_range = f"{col_letter}2:{col_letter}{len(all_data)}"
+
+                    logger.info(f"Обновляем колонку: {col_range}")
+
+                    # Подготавливаем данные для столбца
+                    column_data = []
+                    for row_idx in range(1, len(all_data)):
+                        row = all_data[row_idx]
+                        if len(row) > wild_col_idx:
+                            current_wild = row[wild_col_idx]
+                            if current_wild in data_dict and header in data_dict[current_wild]:
+                                column_data.append([data_dict[current_wild][header]])
+                            else:
+                                column_data.append([row[col_idx] if col_idx < len(row) else ''])
+                        else:
+                            column_data.append([row[col_idx] if col_idx < len(row) else ''])
+
+                    updates.append({
+                        'range': col_range,
+                        'values': column_data
+                    })
+
+            # Выполняем обновление
+            if updates:
+                for i, update in enumerate(updates):
+                    try:
+                        self.sheet.update(update['range'], update['values'], value_input_option='USER_ENTERED')
+                        logger.info(f"Успешно обновлен диапазон {update['range']} ({i + 1}/{len(updates)})")
+                    except Exception as e:
+                        logger.error(f"Ошибка при обновлении {update['range']}: {e}")
+                        # Можно добавить повторные попытки или продолжить
+
+        except Exception as e:
+            logger.error(f"Ошибка при вставке данных: {e}")
+            raise
     @retry_on_quota_exceeded_async()
     async def update_revenue_rows(self, data_json, table_id="Артикул", batch_update=False):
         data = self.sheet.get_all_records(expected_headers=[])

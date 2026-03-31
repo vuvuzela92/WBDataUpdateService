@@ -144,7 +144,7 @@ class ArticleService:
             if nm_id not in data:
                 continue
 
-            account_value = data[nm_id]["account"].upper()
+            account_value = data[nm_id]["account"].capitalize()
             current_value = row[account_idx] if account_idx < len(row) else ""
 
             if current_value == account_value:
