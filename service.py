@@ -2,41 +2,26 @@ import datetime
 import asyncio
 from pprint import pprint
 
-import aiohttp
-
-from DATABASE.postgresql.models.cost_price import CostPriceDBContainer
-from DATABASE.postgresql.repositories.accurate_net_profit_data import AccurateNetProfitTable
 from DATABASE.postgresql.repositories.assembly_task import AssemblyTaskTable
-from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.card_data import CardData
 from DATABASE.postgresql.repositories.current_real_fbs_stocks_qty import CurrentRealFbsStocksQuantity
 from DATABASE.postgresql.repositories.current_stocks_quantity import CurrentStocksQuantity
-from DATABASE.postgresql.repositories.unit_economics import UnitEconomicsTable
 from SERVICE.accurate_net_profit_data import AccurateNetProfitDataService
-from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.article import ArticleService
 from SERVICE.card_data import CardDataService
-from SERVICE.net_profit_from_sales import NetProfitFromSalesService
 from SERVICE.orders_revenues import OrdersRevenuesService
-from SERVICE.sales import SalesService
 from settings import get_wb_tokens, Setting
-from utils import merge_dicts, calculate_sum_for_logistic, get_dates_by_num, net_profit_calculation, convert_to_moscow_date, add_data_from_warehouse
+from utils import merge_dicts, get_dates_by_num
 
-from googlesheet import PCGoogleSheet, update_columns_in_purchase_calculation
+from googlesheet import PCGoogleSheet
 
 from APIWildberries.content import ListOfCardsContent
-from APIWildberries.marketplace import LeftoversMarketplace, WarehouseMarketplaceWB, SupplyFulfillmentBySeller
+from APIWildberries.marketplace import LeftoversMarketplace, WarehouseMarketplaceWB
 from APIWildberries.prices_and_discounts import ListOfGoodsPricesAndDiscounts
-from APIWildberries.tariffs import CommissionTariffs
 from APIWildberries.analytics import AnalyticsNMReport, AnalyticsWarehouseLimits
-
 from DATABASE.database import Database
-
-from DATABASE.postgresql.repositories.net_profit_from_sales import NetProfitFromSalesTable
 from DATABASE.postgresql.repositories.cost_price import CostPriceTable
 
-from infrastructure.API.wildberries.content.cards import CardsWBAPI
-from infrastructure.API.wildberries.content.schemes.card import Card
 
 from logger import app_logger as logger
 
@@ -310,95 +295,6 @@ class Service:
         await gs_connect_sales_table.update_revenue_rows(data_json=price_discount_data_to_update)
         logger.info("Актуализация данных по цена в таблицах Условного расчета завершена")
 
-    async def actualize_card_data_in_db(self):
-        """Обновление состояния данных карточек по всем кабинетам"""
-        logger.info("Обновление состояния данных карточек по всем кабинетам в бд")
-        time_start = datetime.datetime.today()
-
-        # получение словаря ЛК: артикулы из гугл таблицы
-        # account_articles = PCGoogleSheet(
-        #     spreadsheet=Setting().UNIT_SPREADSHEET,
-        #     sheet=Setting().UNIT_SHEET,
-        #     creds_json=Setting().CREEDS_FILE_NAME
-        # ).create_lk_articles_list()
-
-
-        # задачи по получению актуальных данных по карточкам товаров по аккаунтам
-        tasks = []
-        tokens = await get_wb_tokens()
-
-        async with aiohttp.ClientSession() as session:
-            for account, token in tokens.items():
-                task = asyncio.create_task(self.get_actually_data_by_account(
-                    token=token,
-                    account=account,
-                    session=session,
-                ))
-
-                tasks.append(task)
-
-            together_results = await asyncio.gather(*tasks)
-
-        to_update_card_data = []
-        to_update_article = []
-        to_update_unit_economics = []
-        current_time = datetime.datetime.today()
-
-        # получение закупочных цен из бд
-        async with Database() as db:
-            async with db.acquire() as conn:
-                cost_price = await CostPriceTable(db=conn).get_current_data()
-                cost_price_model = CostPriceDBContainer(cost_price)  # получение закупочной стоимости по wild
-
-        # обработка полученных данных с кабинетов по карточкам
-        for results in together_results:
-            for article, card_data in results.items():
-                try:
-                    to_update_article.append(
-                        (article, card_data['account'], card_data['local_vendor_code'], card_data['vendor_code'])
-                    )
-                    to_update_card_data.append(
-                        (article, card_data.get('barcode', None), card_data.get('commission_wb', None),
-                         card_data.get('discount', None),
-                         card_data.get('height', None), card_data.get('length', None),
-                         card_data.get('logistic_from_wb_wh_to_opp', None), card_data.get('photo_link', None),
-                         card_data.get('price', None),
-                         card_data.get('subject_name', None), card_data.get('width', None),
-                         current_time, card_data['weight_brutto'], card_data.get('chrt_id', None),
-                         card_data.get("wb_name", None), card_data.get("wb_description", None), 
-                         card_data.get("vat_rate", None))
-                    )
-                    cost_price = cost_price_model.local_vendor_code.get(card_data['local_vendor_code'],
-                                                                        None)  # получение закупочной стоимости
-                    percent_by_tax = 8  # 💩плохая реализация #todo перенести данные в бд, вставка от запроса api, вставка значения по умолчанию
-                    if cost_price is not None:
-                        cost_price = cost_price.purchase_price
-                    to_update_unit_economics.append(
-                        (article, card_data.get('commission_wb', None),
-                         card_data.get('discount', None),
-                         card_data.get('logistic_from_wb_wh_to_opp', None),
-                         card_data.get('price', None),
-                         cost_price,
-                         percent_by_tax,
-                         current_time)
-                    )
-                except KeyError as e:
-                    logger.warning(f"Error in -func actualize_card_data_in_db {article} : {e}")
-
-        # обновление данных в БД
-        async with Database() as db:
-            async with db.acquire() as connection:
-                async with connection.transaction():
-                    card_data_db = CardData(db=connection)
-                    article = ArticleTable(db=connection)
-                    unit_economics = UnitEconomicsTable(db=connection)
-                    await article.update_article_data(data=to_update_article)
-                    await card_data_db.update_card_data(data=to_update_card_data)
-                    await unit_economics.update_data(data=to_update_unit_economics)
-            logger.info(
-                f"Обновление состояния данных карточек по всем кабинетам в бд завершено."
-                f" Время выполнения: {datetime.datetime.today() - time_start}")
-
     async def actualize_net_profit_and_orders_revenues_data(self):
         accurate_npd_service = AccurateNetProfitDataService()
         orders_revenues = OrdersRevenuesService()
@@ -559,74 +455,6 @@ class Service:
         async with Database() as connection:
             cost_price_table = CostPriceTable(db=connection)
             await cost_price_table.insert_new_data(result)
-
-    async def get_actually_data_by_account(
-            self,
-            account: str,
-            token: str, 
-            session: aiohttp.ClientSession,
-    ):
-        """Получение данных по кабинету:
-              article_id, account, length, width, height, barcode, local_vendor_code, vendor_code,
-              skus, photo_link, logistic_from_wb_wh_to_opp, commission_wb, price, discount, subject_name, chrt_id,
-              wb_name, wb_description, vat_rate
-        """
-
-        wb_api_cards = CardsWBAPI(session=session, account_name=account)
-        wb_api_price_and_discount = ListOfGoodsPricesAndDiscounts(token=token)
-        commission_traffics = CommissionTariffs(token=token)
-
-        all_cards = await wb_api_cards.get_all_cards()
-        all_nm_ids = {card.nm_id for card in all_cards}
-
-        async with asyncio.TaskGroup() as group:
-            all_prices_discount_task = group.create_task(
-                wb_api_price_and_discount.get_log_for_nm_ids_async(filter_nm_ids=list(all_nm_ids), account=account)
-            )
-            all_tariffes_task = group.create_task(commission_traffics.get_tariffs_box_from_marketplace_async())
-
-        # полученые результаты клиентов
-        all_prices_discount = all_prices_discount_task.result()
-        all_tariffes = all_tariffes_task.result()
-
-
-        # объединяем данные карточек с ценами и скидками
-        merge_json_data = merge_dicts(all_prices_discount, all_cards)
-
-        # список всех наименований предметов из карточек
-        subject_names = set()  # итог всех полученных с карточек предметов
-        
-        # Расчет логистики к каждой карточке
-        for article, data in merge_json_data.items():
-            if "local_vendor_code" in data and data["local_vendor_code"] != "не найдено":
-                subject_names.add(data["subject_name"])  # собираем множество с предметами
-                result_log_value = calculate_sum_for_logistic(
-                    # на лету считаем "Логистика от склада WB до ПВЗ"
-                    for_one_liter=float(all_tariffes["boxDeliveryBase"].replace(',', '.')),
-                    next_liters=float(all_tariffes["boxDeliveryLiter"].replace(',', '.')),
-                    height=int(data['height']),
-                    length=int(data['length']),
-                    width=int(data['width']), )
-
-                # добавляем результат вычислений в итоговые данные
-                data["logistic_from_wb_wh_to_opp"] = result_log_value
-            else:
-                logger.info(f"article : {article}, data : {data}")
-        # получение комиссии WB
-        subject_commissions = None
-        try:
-            subject_commissions = await commission_traffics.get_commission_on_subject_async(subject_names=subject_names)
-        except Exception as e:
-            logger.error(e)
-        
-        # добавление информации о коммиссии ВБ ко всем карточкам
-        for card in merge_json_data.values():
-            if subject_commissions is not None:
-                for sc in subject_commissions.items():
-                    if "subject_name" in card and sc[0] == card["subject_name"]:
-                        card["commission_wb"] = sc[1]
-
-        return merge_json_data
 
 
 # todo перенести в service
