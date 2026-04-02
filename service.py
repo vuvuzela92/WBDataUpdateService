@@ -437,6 +437,8 @@ class Service:
         orders_revenues = OrdersRevenuesService()
         for account, token in api_tokens.items():
             logger.info(f"account.capitalize : {account.capitalize()}")
+            if account.upper() not in nm_ids_by_account:
+                continue
             nm_ids = nm_ids_by_account[account.upper()]
             task = asyncio.create_task(
                 orders_revenues.get_orders_revenues_data_by_wb(nm_ids=nm_ids, account=account, token=token,

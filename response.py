@@ -129,15 +129,21 @@ class AsyncHttpClient:
         Returns:
             Текст ответа, если запрос успешен, иначе None.
         """
-        for attempt in range(self.retries):
-            try:
-                async with aiohttp.ClientSession() as session:
-                    async with session.request(method, url, timeout=self.timeout, **kwargs) as response:
+        async with aiohttp.ClientSession() as session:
+            for attempt in range(self.retries):
+                try:
+                    async with session.request(method, url, timeout=aiohttp.ClientTimeout(total=self.timeout), **kwargs) as response:
                         response.raise_for_status()
                         return await response.text()
-            except (aiohttp.ClientError, aiohttp.ClientConnectionError) as e:
-                logger.warning(f"Попытка {attempt + 1}: Ошибка во время {method} {url} - {e}")
-                await asyncio.sleep(self.delay)
+                except aiohttp.ClientResponseError as e:
+                    if e.status == 401:
+                        logger.warning(f"Попытка {attempt + 1}: Ошибка 401 во время {method} {url} - {e}")
+                        return None
+                    logger.warning(f"Попытка {attempt + 1}: Ошибка во время {method} {url} - {e}")
+                    await asyncio.sleep(self.delay)
+                except (aiohttp.ClientError, aiohttp.ClientConnectionError) as e:
+                    logger.warning(f"Попытка {attempt + 1}: Ошибка во время {method} {url} - {e}")
+                    await asyncio.sleep(self.delay)
         return None
 
     async def request(self, method: str, url: str, params: Optional[Dict[str, Any]] = None,

@@ -45,9 +45,15 @@ class SalesService:
         for account, token in tokens.items():
             task = asyncio.create_task(self.get_sales_data_wb(account=account, token=token, day=day))
             tasks.append(task)
-        results = await asyncio.gather(*tasks)
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        for account, result in zip(tokens.keys(), results):
+            if isinstance(result, Exception):
+                logger.error(f"Аккаунт {account}: неожиданная ошибка — {result}")
 
         for sales_data in results:
+            if isinstance(sales_data, Exception):
+                continue
             if len(sales_data) > 0:
                 await self.add_sales_data_in_db(sales_data, db=db)
 

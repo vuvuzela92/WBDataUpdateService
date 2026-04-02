@@ -1,3 +1,4 @@
+from logger import app_logger as logger
 from response import AsyncHttpClient, parse_json
 
 
@@ -15,8 +16,15 @@ class StatisticWB:
         url = self.url + "sales"
         params = {"dateFrom": day, "flag": flag}
         response = await self.async_client.get(url=url, headers=self.headers, params=params)
-        response_result = parse_json(response)
-        return response_result if response_result else {}
+        if response is None:
+            logger.error(f"Аккаунт {self.account}: нет ответа от WB API (возможно 401 или все ретраи исчерпаны)")
+            return []
+        try:
+            response_result = parse_json(response)
+            return response_result if response_result else []
+        except ValueError as e:
+            logger.error(f"Аккаунт {self.account}: ошибка парсинга ответа — {e}")
+            return []
 
     async def get_product_incomes_data(self,day):
         url = self.url + "incomes"
