@@ -25,6 +25,7 @@ from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseC
 from SERVICE.fin_reports import FinReportService
 from SERVICE.article import ArticleService
 from SERVICE.product_wb_health_analitics import ProductWBHealthAnalyticsService
+from SERVICE.wb_cards_data_sync import WBCardsDataSyncService
 
 from settings import Setting
 from utils import net_profit_calculation
@@ -89,8 +90,7 @@ async def actualize_net_profit_orders_revenue_current_day():
 async def actualize_all_card_data_in_db():
     """Задача обновления состояния данных карточек по всем кабинетам"""
     logger.info("Задача обновления состояния данных карточек по всем кабинетам")
-    service = Service()
-    await service.actualize_card_data_in_db()
+    await WBCardsDataSyncService.execute()
 
 
 @scheduler.scheduled_job(CronTrigger(hour=8, minute=30, second=59, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
