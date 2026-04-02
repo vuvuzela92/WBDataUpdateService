@@ -406,7 +406,7 @@ class WBCardsDataSyncService:
         """
         article_update_data = (
             prepared_card.article_id,
-            prepared_card.account,
+            prepared_card.account.upper(),
             prepared_card.local_vendor_code,
             prepared_card.vendor_code,
         )
