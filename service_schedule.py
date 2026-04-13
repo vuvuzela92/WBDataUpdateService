@@ -11,6 +11,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from SERVICE.banned_products import BannedProductsService
 from SERVICE.goods_return import GoodsReturn
 from SERVICE.supplier_incomes import SupplierIncomesService
+from SERVICE.wb_feedbacks import WBFeedbacksService
 from service import Service
 from notification import telegram
 from SERVICE.sales import SalesService
@@ -325,6 +326,28 @@ async def update_product_wb_health_analitics():
     end_time = datetime.datetime.today() - current_datetime
     logger.info(f"Обновление статистики по карточкам товаров по аккаунтам завершено. Время выполнения:{end_time}")
 
+@scheduler.scheduled_job(
+    CronTrigger(hour=8, minute=45, second=0, timezone=pytz.timezone('Europe/Moscow')),
+    coalesce=True)
+@log_job
+async def actualize_reviews_count_job():
+    """Актуализация количества отзывов WB в Google Sheet UNIT 2.0"""
+    logger.info("Старт актуализации количества отзывов WB в Google Sheet")
+
+    service = WBFeedbacksService()
+    reviews_data = await service.get_reviews_count_data_for_unit_sheet()
+
+    if not reviews_data:
+        logger.info("Нет данных по отзывам для обновления Google Sheet")
+        return
+
+    gs_service_main = PCGoogleSheet(
+        spreadsheet=Setting().UNIT_SPREADSHEET,
+        sheet=Setting().UNIT_SHEET,
+        creds_json=Setting().CREEDS_FILE_NAME
+    )
+    gs_service_main.insert_wild_data_correct( data_dict=reviews_data, sheet_header="артикул")
+    
 
 async def run_scheduler():
     scheduler.add_listener(job_error_listener, EVENT_JOB_ERROR)
