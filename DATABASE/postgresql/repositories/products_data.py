@@ -14,7 +14,7 @@ class ProducsDataRepository:
                 product_id,
                 wb_group_id
             FROM products_data
-            WHEER wb_group_id IS NOT NULL
+            WHERE wb_group_id IS NOT NULL
             ORDER BY wb_group_id ASC;
         """
 
