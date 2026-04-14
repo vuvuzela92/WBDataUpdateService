@@ -331,7 +331,7 @@ async def update_product_wb_health_analitics():
     coalesce=True)
 @log_job
 async def actualize_reviews_count_job():
-    """Актуализация количества отзывов WB в Google Sheet UNIT 2.0"""
+    """актуализирует количество отзывов WB в Google Sheet UNIT 2.0"""
     logger.info("Старт актуализации количества отзывов WB в Google Sheet")
 
     service = WBFeedbacksService()

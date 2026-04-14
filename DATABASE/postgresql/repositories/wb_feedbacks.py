@@ -6,7 +6,7 @@ class WBFeedbacks:
         self.db = db
 
     async def get_feedbacks_count_by_nmid (self) -> dict[int, int]:
-        """ считает количество отзывов по артикулу из таблицы wb_feedbacks.
+        """считает количество отзывов по артикулу из таблицы wb_feedbacks.
         отзывы без текста тоже считаем!"""
 
         query = """
