@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class CertificationType(str, Enum):
@@ -9,15 +9,27 @@ class CertificationType(str, Enum):
     STR = "СТР"       # Свидетельство о госрегистрации
     NONE = "NONE"     # Отсутствует / Не требуется
 
-
+    
 class BoxSize(BaseModel):
     "Размер короба."
     length: float = Field(..., gt=0, description="Длина, см")
     width: float = Field(..., gt=0, description="Ширина, см")
     height: float = Field(..., gt=0, description="Высота, см")
 
+    @field_validator("length", "width", "height", mode="before")
+    @classmethod
+    def normalize_float(cls, value):
+        if value is None:
+            return value
 
-class BoxDataRequest(BaseModel):
+        if isinstance(value, str):
+            value = value.strip().replace(",", ".")
+            return value or None
+
+        return value
+
+
+class BoxData(BaseModel): #TODO: не добавил поля с английскими названиями
     """Данные для одного короба."""
     name: str = Field(..., description="Название", max_length=128)
     article: str = Field(..., description="Артикул", max_length=16)
@@ -28,7 +40,7 @@ class BoxDataRequest(BaseModel):
     produced_in: str | None = Field(None, description="Произведено в", max_length=64)
     proforma_number: str | None = Field(None, description="Номер проформы", max_length=128)
     items_per_box: int | None = Field(None, description="Количество в коробе", gt=0)
-    total_boxes: int = Field(..., description="Количество коробов", gt=0, le=500)
+    # total_boxes: int = Field(..., description="Количество коробов", gt=0, le=500)
     name_en: str | None = Field(None, description="Название, en", max_length=128)
     color_en: str | None = Field(None, description="Цвет, en", max_length=64)
     produced_in_en: str | None = Field(None, description="Произведено в, en", max_length=64)
@@ -36,4 +48,81 @@ class BoxDataRequest(BaseModel):
         default=CertificationType.NONE, 
         description="Тип сертификата соответствия (ЕАС, СТР или отсутствует)"
     )
+
+
+    @field_validator(
+                    "name",
+                    "article",
+                    "color",
+                    "produced_in",
+                    "proforma_number",
+                    "name_en",
+                    "color_en",
+                    "produced_in_en",
+                    mode="before",
+                    ) #TODO: добавить поля с переводами для валидации и нормирования 
+    @classmethod
+    def normalize_str(cls, value):
+        if value is None:
+            return None
+
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+
+        return value
+    
+    @field_validator("items_per_box", mode="before")
+    @classmethod
+    def normalize_int(cls, value):
+        if value is None:
+            return value
+
+        if isinstance(value, str):
+            value = value.strip()
+            if value == "":
+                return None
+
+            value = value.replace(",", ".")
+            if "." in value:
+                return int(float(value))
+
+        return value
+    
+    @field_validator("gross_weight", "net_weight", mode="before")
+    @classmethod
+    def normalize_float(cls, value):
+        if value is None:
+            return value
+
+        if isinstance(value, str):
+            value = value.strip().replace(",", ".")
+            return value or None
+
+        return value
+    
+    @field_validator("certification_type", mode="before")
+    @classmethod
+    def normalize_certification_type(cls, value):
+        if value is None:
+            return CertificationType.NONE
+
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                return CertificationType.NONE
+
+            mapping = {
+                "ЕАС": CertificationType.EAC,
+                "EAC": CertificationType.EAC,
+                "СТР": CertificationType.STR,
+                "STR": CertificationType.STR,
+                "NONE": CertificationType.NONE,
+                "НЕТ": CertificationType.NONE,
+                "НЕ ТРЕБУЕТСЯ": CertificationType.NONE,
+            }
+
+            return mapping.get(value.upper(), value)
+
+        return value
 
