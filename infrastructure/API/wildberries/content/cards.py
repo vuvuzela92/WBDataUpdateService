@@ -78,6 +78,9 @@ class CardsListWBAPI(ContentWBAPI):
 class CardsWBAPI(CardsListWBAPI):
     """API-клиент карточек товаров WB."""
 
+    WB_CARDS_JOIN = "/content/v2/cards/moveNm"
+    WB_CARD_SPLIT = "/content/v2/cards/moveNm"
+
     async def get_card(
         self,
         nm_id: Optional[int] = None,
@@ -98,3 +101,17 @@ class CardsWBAPI(CardsListWBAPI):
             cards.append(card)
 
         return cards
+
+    async def join_cards(self, imt_id: int, nm_ids: list[int]) -> dict[str, any]:
+        """Объединить карточки товаров."""
+        payload = {
+            "targetIMT": imt_id,
+            "nmIDs": list(nm_ids)
+        }
+        return await self._make_request(self.WB_CARDS_JOIN, HTTPMethod.POST, payload=payload)
+
+    async def split_card(self, nm_id: int):
+        payload = {
+            "nmIDs": [nm_id]
+        }
+        await self._make_request(self.WB_CARD_SPLIT, HTTPMethod.POST, payload=payload)

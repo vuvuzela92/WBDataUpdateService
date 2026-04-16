@@ -27,6 +27,7 @@ from SERVICE.fin_reports import FinReportService
 from SERVICE.article import ArticleService
 from SERVICE.product_wb_health_analitics import ProductWBHealthAnalyticsService
 from SERVICE.wb_cards_data_sync import WBCardsDataSyncService
+from SERVICE.wb_cards_groups import WBCardsGroupsManager
 
 from settings import Setting
 from utils import net_profit_calculation
@@ -348,6 +349,21 @@ async def actualize_reviews_count_job():
     )
     gs_service_main.insert_wild_data_correct( data_dict=reviews_data, sheet_header="артикул")
     
+
+@scheduler.scheduled_job(IntervalTrigger(hours=2), coalesce=True)
+@log_job
+async def join_wb_cards_by_product_groups():
+    logger.info(f"Объединение карточек по аккаунтам...")
+    current_datetime = datetime.datetime.today()
+
+    try:
+        await WBCardsGroupsManager.execute()
+    except Exception as e:
+        logger.error(f"Необработанное исключение: {e}")
+
+    end_time = datetime.datetime.today() - current_datetime
+    logger.info(f"Объединение карточек товаров по аккаунтам завершено. Время выполнения:{end_time}")
+
 
 async def run_scheduler():
     scheduler.add_listener(job_error_listener, EVENT_JOB_ERROR)
