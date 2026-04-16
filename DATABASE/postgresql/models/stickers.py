@@ -12,9 +12,9 @@ class CertificationType(str, Enum):
     
 class BoxSize(BaseModel):
     "Размер короба."
-    length: float = Field(..., gt=0, description="Длина, см")
-    width: float = Field(..., gt=0, description="Ширина, см")
-    height: float = Field(..., gt=0, description="Высота, см")
+    length: float = Field(..., ge=0, description="Длина, см") # >=0 нужно потому что заполнил нулями пустоты в файле (согласовано)
+    width: float = Field(..., ge=0, description="Ширина, см") # >=0 нужно потому что заполнил нулями пустоты в файле (согласовано)
+    height: float = Field(..., ge=0, description="Высота, см") # >=0 нужно потому что заполнил нулями пустоты в файле (согласовано)
 
     @field_validator("length", "width", "height", mode="before")
     @classmethod
@@ -34,8 +34,8 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
     name: str = Field(..., description="Название", max_length=128)
     article: str = Field(..., description="Артикул", max_length=16)
     color: str | None = Field(None, description="Цвет", max_length=64)
-    gross_weight: float = Field(..., description="Вес брутто, кг", gt=0)
-    net_weight: float = Field(..., description="Вес нетто, кг", gt=0)
+    gross_weight: float = Field(..., description="Вес брутто, кг", ge=0) # данные в файле битые, пустоты заменил на 0 и пришлось делать проверку >=0
+    # net_weight: float | None = Field(..., description="Вес нетто, кг", gt=0)
     box_size: BoxSize = Field(..., description="Размер короба, см")
     produced_in: str | None = Field(None, description="Произведено в", max_length=64)
     proforma_number: str | None = Field(None, description="Номер проформы", max_length=128)
@@ -44,6 +44,7 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
     name_en: str | None = Field(None, description="Название, en", max_length=128)
     color_en: str | None = Field(None, description="Цвет, en", max_length=64)
     produced_in_en: str | None = Field(None, description="Произведено в, en", max_length=64)
+    material: str | None = Field(None, description="Материал", max_length=128)
     certification_type: CertificationType = Field(
         default=CertificationType.NONE, 
         description="Тип сертификата соответствия (ЕАС, СТР или отсутствует)"
@@ -53,12 +54,13 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
     @field_validator(
                     "name",
                     "article",
-                    "color",
                     "produced_in",
                     "proforma_number",
                     "name_en",
+                    "color",
                     "color_en",
                     "produced_in_en",
+                    "material",
                     mode="before",
                     ) #TODO: добавить поля с переводами для валидации и нормирования 
     @classmethod
@@ -89,7 +91,7 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
 
         return value
     
-    @field_validator("gross_weight", "net_weight", mode="before")
+    @field_validator("gross_weight", mode="before")
     @classmethod
     def normalize_float(cls, value):
         if value is None:
@@ -120,6 +122,8 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
                 "NONE": CertificationType.NONE,
                 "НЕТ": CertificationType.NONE,
                 "НЕ ТРЕБУЕТСЯ": CertificationType.NONE,
+                "НИЧЕГО": CertificationType.NONE,
+                "#N/A": CertificationType.NONE,
             }
 
             return mapping.get(value.upper(), value)
