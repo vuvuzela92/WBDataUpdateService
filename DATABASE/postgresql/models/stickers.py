@@ -50,7 +50,6 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
         description="Тип сертификата соответствия (ЕАС, СТР или отсутствует)"
     )
 
-
     @field_validator(
                     "name",
                     "article",
@@ -88,7 +87,6 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
             value = value.replace(",", ".")
             if "." in value:
                 return int(float(value))
-
         return value
     
     @field_validator("gross_weight", mode="before")
@@ -128,5 +126,87 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
 
             return mapping.get(value.upper(), value)
 
+        return value
+    
+
+
+class BoxDataFromGSheet(BaseModel):
+    article: str
+    name: str | None = None
+    items_per_box: int | None = None
+    gross_weight: float | None = None
+    box_size: BoxSize | None = None
+    certification_type: CertificationType | None = None
+    color: str | None = None
+    material: str | None = None
+
+    @field_validator("certification_type", mode="before")
+    @classmethod
+    def normalize_certification_type(cls, value):
+        if value is None:
+            return CertificationType.NONE
+
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                return CertificationType.NONE
+            mapping = {
+                "ЕАС": CertificationType.EAC,
+                "EAC": CertificationType.EAC,
+                "СТР": CertificationType.STR,
+                "STR": CertificationType.STR,
+                "NONE": CertificationType.NONE,
+                "НЕТ": CertificationType.NONE,
+                "НЕ ТРЕБУЕТСЯ": CertificationType.NONE,
+                "НИЧЕГО": CertificationType.NONE,
+                "#N/A": CertificationType.NONE,
+            }
+            return mapping.get(value.upper(), value)
+        return value
+    
+    @field_validator(
+                "name",
+                "article",
+                "color",
+                "material",
+                mode="before",
+                ) #TODO: добавить поля с переводами для валидации и нормирования 
+    @classmethod
+    def normalize_str(cls, value):
+        if value is None:
+            return None
+
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+
+        return value
+    
+    @field_validator("gross_weight", mode="before")
+    @classmethod
+    def normalize_float(cls, value):
+        if value is None:
+            return value
+
+        if isinstance(value, str):
+            value = value.strip().replace(",", ".")
+            return value or None
+
+        return value
+    
+    @field_validator("items_per_box", mode="before")
+    @classmethod
+    def normalize_int(cls, value):
+        if value is None:
+            return value
+
+        if isinstance(value, str):
+            value = value.strip()
+            if value == "":
+                return None
+
+            value = value.replace(",", ".")
+            if "." in value:
+                return int(float(value))
         return value
 

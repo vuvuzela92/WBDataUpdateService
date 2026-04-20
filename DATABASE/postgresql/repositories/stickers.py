@@ -87,7 +87,7 @@ class Stickers:
             query,
             [item.article for item in data],
             [item.name for item in data],
-            [item.name_en for item in data],
+            # [item.name_en for item in data],
             [item.items_per_box for item in data],
             # [item.total_boxes for item in data],
             [item.box_size.width for item in data],
@@ -96,11 +96,11 @@ class Stickers:
             [item.gross_weight for item in data],
             [item.certification_type.value for item in data],
             [item.color for item in data],
-            [item.color_en for item in data],
+            # [item.color_en for item in data],
             [item.material for item in data],
-            [item.produced_in for item in data],
-            [item.produced_in_en for item in data],
-            [item.proforma_number for item in data],
+            # [item.produced_in for item in data],
+            # [item.produced_in_en for item in data],
+            # [item.proforma_number for item in data],
         )
 
         logger.info(f"Таблица stickers_storage полностью обновлена. Загружено строк: {len(data)}")

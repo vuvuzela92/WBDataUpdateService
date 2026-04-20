@@ -2,7 +2,7 @@ from pydantic import ValidationError
 
 
 from DATABASE.database import Database
-from DATABASE.postgresql.models.stickers import BoxData
+from DATABASE.postgresql.models.stickers import BoxData, BoxDataFromGSheet
 from DATABASE.postgresql.repositories.stickers import Stickers
 from googlesheet import PCGoogleSheet
 from logger import app_logger as logger
@@ -18,21 +18,14 @@ class StickersStorageService:
     COLUMN_MAP = {
         "article": "Артикул",
         "name": "Название",
-        # "name_en": "Название EN",
         "color": "Цвет",
-        # "color_en": "Цвет EN",
         "gross_weight": "Вес брутто транспортного короба, кг",
-        # "net_weight": "Вес нетто",
         "box_length": "Длина",
         "box_width": "Ширина шт",
         "box_height": "Высота",
         "items_per_box": "Кратность",
         "material": "Материал",
-        # "total_boxes": "Количество коробов",
         "certification_type": "СТР/ЕАС/ничего",
-        # "produced_in": "Произведено в",
-        # "produced_in_en": "Произведено в EN",
-        # "proforma_number": "Номер проформы",
     }
 
     async def get_all_data(self):
@@ -63,9 +56,9 @@ class StickersStorageService:
         rows = all_values[2:]
         header_index = {header: idx for idx, header in enumerate(headers)}
 
-        self._validate_required_headers(header_index)
+        # self._validate_required_headers(header_index)
 
-        prepared_data: list[BoxData] = []
+        prepared_data: list[BoxDataFromGSheet] = []
 
         for row_num, row in enumerate(rows, start=2):
             try:
@@ -77,7 +70,7 @@ class StickersStorageService:
                 if raw_data is None:
                     continue
 
-                box_data = BoxData.model_validate(raw_data)
+                box_data = BoxDataFromGSheet.model_validate(raw_data)
 
                 prepared_data.append(box_data)
 
@@ -98,21 +91,21 @@ class StickersStorageService:
 
         logger.info("Обновление stickers_storage из Google Sheet завершено")
 
-    def _validate_required_headers(self, header_index: dict[str, int]) -> None:
-        required = [
-            self.COLUMN_MAP["article"],
-            self.COLUMN_MAP["name"],
-            self.COLUMN_MAP["gross_weight"],
-            # self.COLUMN_MAP["net_weight"],
-            self.COLUMN_MAP["box_length"],
-            self.COLUMN_MAP["box_width"],
-            self.COLUMN_MAP["box_height"], #TODO: добавить все колонки из ТЗ
-        ]
+    # def _validate_required_headers(self, header_index: dict[str, int]) -> None:
+    #     required = [
+    #         self.COLUMN_MAP["article"],
+    #         self.COLUMN_MAP["name"],
+    #         self.COLUMN_MAP["gross_weight"],
+    #         # self.COLUMN_MAP["net_weight"],
+    #         self.COLUMN_MAP["box_length"],
+    #         self.COLUMN_MAP["box_width"],
+    #         self.COLUMN_MAP["box_height"], #TODO: добавить все колонки из ТЗ
+    #     ]
 
-        missing = [header for header in required if header not in header_index]
-        print("missing-> ", missing)
-        if missing:
-            raise ValueError(f"Не найдены обязательные колонки в Google Sheet: {missing}")
+    #     missing = [header for header in required if header not in header_index]
+    #     print("missing-> ", missing)
+    #     if missing:
+    #         raise ValueError(f"Не найдены обязательные колонки в Google Sheet: {missing}")
 
     def _extract_row_data(
         self,
@@ -136,20 +129,13 @@ class StickersStorageService:
         return {
             "article": article,
             "name": get_value(self.COLUMN_MAP["name"]),
-            # "name_en": get_value(self.COLUMN_MAP["name_en"]),
             "color": get_value(self.COLUMN_MAP["color"]),
-            # "color_en": get_value(self.COLUMN_MAP["color_en"]),
             "gross_weight": get_value(self.COLUMN_MAP["gross_weight"]),
-            # "net_weight": get_value(self.COLUMN_MAP["net_weight"]),
             "box_size": {
                 "length": get_value(self.COLUMN_MAP["box_length"]),
                 "width": get_value(self.COLUMN_MAP["box_width"]),
                 "height": get_value(self.COLUMN_MAP["box_height"]),
             },
             "items_per_box": get_value(self.COLUMN_MAP["items_per_box"]),
-            # "total_boxes": get_value(self.COLUMN_MAP["total_boxes"]),
             "certification_type": get_value(self.COLUMN_MAP["certification_type"]),
-            # "produced_in": get_value(self.COLUMN_MAP["produced_in"]),
-            # "produced_in_en": get_value(self.COLUMN_MAP["produced_in_en"]),
-            # "proforma_number": get_value(self.COLUMN_MAP["proforma_number"]),
         }
