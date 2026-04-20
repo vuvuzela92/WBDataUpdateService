@@ -28,6 +28,7 @@ from SERVICE.article import ArticleService
 from SERVICE.product_wb_health_analitics import ProductWBHealthAnalyticsService
 from SERVICE.wb_cards_data_sync import WBCardsDataSyncService
 from SERVICE.wb_cards_groups import WBCardsGroupsManager
+from response import HttpClient, AsyncHttpClient
 
 from settings import Setting
 from utils import net_profit_calculation
@@ -375,7 +376,37 @@ async def run_scheduler():
         pass
 
 
+async def cleanup():
+    """
+    Очистка ресурсов при завершении.
+    """
+    logger.info("Завершение работы: закрываем соединения...")
+
+    if scheduler.running:
+        scheduler.shutdown(wait=True)
+        logger.debug("Scheduler остановлен.")
+    
+    await AsyncHttpClient.close_all_instances()
+    logger.debug("AsyncHttpClient сессии закрыты.")
+    
+    HttpClient.close_all_instances()
+    logger.debug("HttpClient сессии закрыты.")
+    
+    logger.info("Все ресурсы освобождены.")
+
+
 if __name__ == "__main__":
     start_time = datetime.datetime.today()
     logger.info(f"Запуск приложения 🦍🦒")
-    asyncio.run(run_scheduler())
+
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+
+    try:
+        loop.run_until_complete(run_scheduler())
+    finally:
+        if not loop.is_closed():
+            loop.run_until_complete(cleanup())
+            loop.close()
+
+    logger.info("Приложение завершено.")
