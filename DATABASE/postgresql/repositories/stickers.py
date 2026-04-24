@@ -15,7 +15,7 @@ class Stickers:
         pass
 
 
-    async def upsert_data(self, data: list[BoxData]) -> None:
+    async def upsert_data(self, data: list[BoxData]) -> None: #TODO: добавить поля для сервиса 1Crouting! net_weight produced_in
         """
         Массовая вставка/обновление данных в stickers_storage.
         Конфликтуемся по product_id.

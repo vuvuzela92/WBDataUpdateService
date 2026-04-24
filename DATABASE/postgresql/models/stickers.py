@@ -50,6 +50,11 @@ class BoxData(BaseModel): #TODO: не добавил поля с английс�
         description="Тип сертификата соответствия (ЕАС, СТР или отсутствует)"
     )
 
+    # ALTER TABLE public.stickers_storage
+    #     DROP COLUMN IF EXISTS name_en,
+    #     DROP COLUMN IF EXISTS color_en,
+    #     DROP COLUMN IF EXISTS produced_in_en;
+
     @field_validator(
                     "name",
                     "article",
