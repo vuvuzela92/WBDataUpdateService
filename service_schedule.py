@@ -328,9 +328,10 @@ async def update_product_wb_health_analitics():
     end_time = datetime.datetime.today() - current_datetime
     logger.info(f"Обновление статистики по карточкам товаров по аккаунтам завершено. Время выполнения:{end_time}")
 
-@scheduler.scheduled_job(
-    CronTrigger(hour=8, minute=45, second=0, timezone=pytz.timezone('Europe/Moscow')),
-    coalesce=True)
+# @scheduler.scheduled_job(
+#     CronTrigger(hour=8, minute=45, second=0, timezone=pytz.timezone('Europe/Moscow')),
+#     coalesce=True) #пока не станет ясно кто затирает данные после
+@scheduler.scheduled_job(IntervalTrigger(hours=1), coalesce=True)
 @log_job
 async def actualize_reviews_count_job():
     """актуализирует количество отзывов WB в Google Sheet UNIT 2.0"""
