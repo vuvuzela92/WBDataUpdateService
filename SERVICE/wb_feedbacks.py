@@ -14,5 +14,6 @@ class WBFeedbacksService:
             wb_feedbacks = WBFeedbacks(db=connection)
             reviews_count  = await wb_feedbacks.get_feedbacks_count_by_nmid()
 
-        result = { str(nm_id): {"Кол-во отзывов ВБ": count} for nm_id, count in reviews_count.items() }
+        # result = { str(nm_id): {"Кол-во отзывов ВБ": count} for nm_id, count in reviews_count.items() }
+        result = { str(nm_id): {"Кол-во отзывов WB": count} for nm_id, count in reviews_count.items() }
         return result
