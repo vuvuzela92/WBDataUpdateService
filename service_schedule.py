@@ -298,7 +298,8 @@ def job_error_listener(event):
     asyncio.create_task(telegram(error_message))
 
 
-@scheduler.scheduled_job(IntervalTrigger(hours=12), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=3, minute=30, second=10, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
+@scheduler.scheduled_job(CronTrigger(hour=13, minute=30, second=11, timezone=pytz.timezone('Europe/Moscow')), coalesce=True)
 @log_job
 async def update_wb_articles():
     logger.info(f"Обновление данных карточек ВБ в БД и гугл-таблице...")
@@ -306,7 +307,7 @@ async def update_wb_articles():
     article_service = ArticleService()
 
     try:
-        await article_service.update_articles()
+        await article_service.execute_update_articles()
     except Exception as e:
         logger.error(f"Необработанное исключение: {e}")
 
