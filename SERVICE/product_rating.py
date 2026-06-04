@@ -1,125 +1,50 @@
-import json
-from typing import List, Dict, Any
 import asyncio
-from settings import settings
+import json
+from pprint import pprint
+from typing import Any
+
+import aiohttp
+
 from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.card_data import CardData
-from response import AsyncHttpClient
 from logger import app_logger as logger
+from settings import settings
 
 
 class UpdateRating:
 
-    @staticmethod
-    async def get_articles_db(connection: Any) -> List[str]:
-        """Получает артикулы из базы данных.
-        Эта функция получает все артикулы из таблицы товаров в базе данных.=
-        Args:
-            connection: Подключение к базе данных.
-        Returns:
-            Список артикулов.
-        """
-        logger.info('Получение артикулов из БД')
-        article_table: List[Dict[str, Any]] = await ArticleTable(connection).get_articles()
-        return [article["nm_id"] for article in article_table]
-
-    @staticmethod
-    async def url_get_response(article: str) -> str | None:
-        """Выполняет GET-запрос по-указанному URL и возвращает текст ответа.
-        Эта функция использует предоставленную сессию для выполнения GET-запроса к указанному URL-адресу,
-         обрабатывая потенциальные ошибки HTTP.
-        Args:
-            article: Артикул для включения в URL.
-        Returns:
-            Текст ответа в виде строки, если запрос выполнен успешно, или None, если произошла ошибка.
-        """
-        response = await AsyncHttpClient(timeout=120).get(f"{settings.RATING_URL}{article}")
-        return response if response else None
-
-    @staticmethod
-    async def get_rating_data(response: dict) -> float | None:
-        """Извлекает рейтинг из словаря ответа.
-        Эта функция пытается получить значение 'reviewRating' из вложенной структуры словаря.
-        Args:
-            response: Словарь, содержащий данные ответа.
-        Returns:
-            Рейтинг в виде числа с плавающей запятой или None, если рейтинг не найден или произошла ошибка.
-        """
+    async def _fetch_rating(self, session: aiohttp.ClientSession, nm_id: int) -> tuple[int, float] | None:
+        url = f"{settings.RATING_URL}{nm_id}"
         try:
-            return response['products'][0]['reviewRating']
-        except (KeyError, IndexError):
-            logger.warning('Нет данных о рейтинге, отсутствует ключ products или reviewRating')
+            async with session.get(url) as response:
+                response.raise_for_status()
+                data = json.loads(await response.text())
+                # pprint(data)
+                rating = data['products'][0]['reviewRating']
+                return nm_id, rating
+        except (aiohttp.ClientResponseError, KeyError, IndexError) as ex:
+            logger.warning(f"Не удалось получить рейтинг для {nm_id}: {ex}")
             return None
-        except Exception as ex:
-            logger.warning(f"Ошибка обработки данных: {ex}")
-            return None
 
-    async def process_batch(self, articles: List[str]) -> List[Dict[str, float]]:
-        """Обрабатывает пакет артикулов для получения их рейтингов.
-        Этот метод асинхронно получает рейтинги для нескольких артикулов, используя асинхронные запросы.
-        Args:
-            articles: Список артикулов для обработки.
-        Returns:
-            Список словарей, где каждый словарь содержит артикул и его рейтинг.
-        """
-        logger.info(f'Обработка батча из {len(articles)} артикулов')
-        results = []
-        tasks = [self.url_get_response(article) for article in articles]
-        responses = await asyncio.gather(*tasks)
+    async def _process_batch(self, session: aiohttp.ClientSession, batch: list[int]) -> list[tuple[int, float]]:
+        tasks = [self._fetch_rating(session, nm_id) for nm_id in batch]
+        results = await asyncio.gather(*tasks)
+        return [r for r in results if r is not None]
 
-        for article, response in zip(articles, responses):
-            if response:
-                rating = await self.get_rating_data(json.loads(response))
-                if rating is not None:
-                    results.append({article: rating})
-        return results
+    async def main(self, connection: Any) -> None:
+        logger.info('Получение артикулов из БД')
+        rows = await ArticleTable(connection).get_articles()
+        nm_ids = [row['nm_id'] for row in rows]
+        logger.info(f'Получено {len(nm_ids)} артикулов, запрос рейтингов с card.wb.ru')
 
-    async def get_ratings(self, articles: List[str]) -> List[Dict[str, float]]:
-        """Получает рейтинги для списка артикулов.
-        Этот метод обрабатывает артикулы партиями и получает их рейтинги с помощью метода `process_batch`.
-        Args:
-            articles: Список артикулов.
-        Returns:
-            Список словарей, где каждый словарь содержит артикул и его рейтинг.
-        """
-        logger.info(f'Начало обработки {len(articles)} артикулов')
-        batches = [articles[i:i + settings.RATING_BATCH_SIZE] for i in
-                   range(0, len(articles), settings.RATING_BATCH_SIZE)]
-        all_results = []
-        for index, batch in enumerate(batches):
-            logger.info(f'Обработка батча {index + 1} из {len(batches)}')
-            results = await self.process_batch(batch)
-            all_results.extend(results)
-        logger.info(f'Обработка завершена, всего получено {len(all_results)} рейтингов')
-        return all_results
+        all_results: list[tuple[int, float]] = []
+        batches = [nm_ids[i:i + settings.RATING_BATCH_SIZE] for i in range(0, len(nm_ids), settings.RATING_BATCH_SIZE)]
 
-    @staticmethod
-    async def transform_data_to_update_revenue_rows(result: List[Dict[str, Any]]) -> Dict[int, Dict[str, float]]:
-        """Преобразует данные рейтинга для обновления строк дохода.
-        Эта функция преобразует список словарей в словарь,
-         подходящий для обновления строк дохода, отфильтровывая нулевые значения рейтинга.
-        Args:
-            result: Список словарей, где каждый словарь содержит идентификатор товара (ключ) и его рейтинг (значение).
-        Returns:
-            Словарь, где ключи - идентификаторы товаров (целые числа), а значения - словари, содержащие рейтинг.
-        """
-        logger.info('Преобразование данных для записи в таблицу')
-        data_dict: Dict[int, Dict[str, float]] = {
-            int(key): {"Рейтинг": value} for d in result for key, value in d.items()
-            if value != 0}
-        return data_dict
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
+            for index, batch in enumerate(batches, start=1):
+                logger.info(f'Батч {index}/{len(batches)} ({len(batch)} артикулов)')
+                results = await self._process_batch(session, batch)
+                all_results.extend(results)
 
-    async def main(self, connection):
-        """Запускает основной процесс обновления рейтингов.
-        Этот метод получает список артикулов из базы данных,
-        затем получает их рейтинги и обновляет данные в базе данных.
-        Args:
-            connection: Подключение к базе данных.
-        Returns:
-            None
-        """
-        logger.info('Запуск программы получения рейтинга')
-        articles = await self.get_articles_db(connection)
-        result = await self.get_ratings(articles)
-        await CardData(db=connection).update_rating(
-            data=[(article_id, rating) for d in result for article_id, rating in d.items()])
+        logger.info(f'Получено рейтингов: {len(all_results)}, обновление card_data')
+        await CardData(db=connection).update_rating(data=all_results)
