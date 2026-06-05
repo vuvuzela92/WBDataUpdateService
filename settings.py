@@ -40,6 +40,8 @@ class Setting:
     SCHEDULER_API_KEY: str = os.getenv("SCHEDULER_API_KEY")
     STARVECTOR_APP_IP_ADDRESS: str = os.getenv("STARVECTOR_APP_IP_ADDRESS")
     STARVECTOR_APP_PORT: int = os.getenv("STARVECTOR_APP_PORT")
+    VAD_SPREADSHEET: str = os.getenv("VAD_SPREADSHEET")
+    PROCUREMENT_PRODUCTS_SHEET: str = os.getenv("PROCUREMENT_PRODUCTS_SHEET")
 
 class DBConfig:
     DB_USER: str = os.getenv('DB_USER')

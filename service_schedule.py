@@ -25,6 +25,7 @@ from googlesheet import update_columns_in_purchase_calculation, PCGoogleSheet
 from SERVICE.accurate_npd_purchase_calculation import AccurateNetProfitPurchaseCalculationService
 from SERVICE.fin_reports import FinReportService
 from SERVICE.article import ArticleService
+from SERVICE.procurement_products import ProcurementProductsSheetService
 from SERVICE.product_wb_health_analitics import ProductWBHealthAnalyticsService
 from SERVICE.wb_cards_data_sync import WBCardsDataSyncService
 from SERVICE.wb_cards_groups import WBCardsGroupsManager
@@ -366,6 +367,34 @@ async def join_wb_cards_by_product_groups():
 
     end_time = datetime.datetime.today() - current_datetime
     logger.info(f"Объединение карточек товаров по аккаунтам завершено. Время выполнения:{end_time}")
+
+
+@scheduler.scheduled_job(
+    CronTrigger(
+        hour="8-20",
+        minute=0,
+        second=0,
+        timezone=pytz.timezone('Europe/Moscow'),
+    ),
+    coalesce=True,
+)
+@log_job
+async def update_procurement_products_storage():
+    """
+    Обновляет данные товаров закупщиков из Google Sheet в stickers_storage.
+    """
+
+    logger.info("Старт обновления данных товаров закупщиков в public.stickers_storage")
+    current_datetime = datetime.datetime.today()
+
+    service = ProcurementProductsSheetService()
+    await service.save_products_from_google_sheet()
+
+    end_time = datetime.datetime.today() - current_datetime
+    logger.info(
+        f"Обновление данных товаров закупщиков в public.stickers_storage завершено. "
+        f"Время выполнения:{end_time}"
+    )
 
 
 async def run_scheduler():
