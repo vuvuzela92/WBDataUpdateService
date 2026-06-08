@@ -88,10 +88,16 @@ class FinReportService:
 
     async def update_all_fin_reports(self, number_of_last_days: int = 1):
         logger.info("Обновление ежедневных финансовых отчетов.")
-        fetched_reports = await self.fetch_daily_fin_reports(number_of_last_days)
+        fetched_dayly_reports = await self.fetch_daily_fin_reports(number_of_last_days)
 
-        if not fetched_reports:
+        if not fetched_dayly_reports:
             logger.error("Обновление ежедневных финансовых отчетов завершено с ошибкой.")
+        
+        number_of_last_weeks = (number_of_last_days // 7) + 1
+        fetched_weekly_reports = await self.fetch_weekly_fin_reports(number_of_last_weeks)
+
+        if not fetched_weekly_reports:
+            logger.error("Обновление еженедельных финансовых отчетов завершено с ошибкой.")
 
         logger.info("Обновление таблицы штрафов.")
         await self.update_penalties_on_db()
@@ -123,6 +129,24 @@ class FinReportService:
 
         return await self._make_request(
             url=f"fetch_daily_financial_reports?date_from={date_from_str}&date_to={date_to_str}",
+            method="POST",
+            retry_delay=600
+        )
+
+    async def fetch_weekly_fin_reports(self, number_of_last_weeks: int = 1) -> bool:
+        if number_of_last_weeks < 1:
+            raise ValueError("number_of_last_weeks должен быть не меньше 1")
+
+        yesterday = datetime.now().date() - timedelta(days=1)
+        today = datetime.today().date()
+        last_sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+        date_from = last_sunday - timedelta(weeks=number_of_last_weeks - 1)
+
+        date_from_str = date_from.strftime("%Y-%m-%d")
+        date_to_str = yesterday.strftime("%Y-%m-%d")
+
+        return await self._make_request(
+            url=f"fetch_weekly_financial_reports?date_from={date_from_str}&date_to={date_to_str}",
             method="POST",
             retry_delay=600
         )
