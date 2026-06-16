@@ -14,6 +14,9 @@ from DATABASE.database import Database
 from DATABASE.postgresql.repositories.products_data import ProducsDataRepository
 
 
+LOWER_LIMIT_ACCEPTABLE_RATING = 4.3
+
+
 class WBCardsGroupsManager:
     """
     Класс для управления склейками краточек на WB.
@@ -308,7 +311,7 @@ class WBCardsGroupsManager:
         Получить активные карточки по аккаунтам для товаров.
         """
         logger.debug(f"Получаем активные карточки для группы товаров: {product_ids=}")
-        query = """
+        query = f"""
             WITH filtered_products_data AS (
                 SELECT
                     pd.product_id,
@@ -325,7 +328,7 @@ class WBCardsGroupsManager:
                 FROM filtered_products_data fpd
                 JOIN article a ON fpd.product_id = a.local_vendor_code
                 JOIN card_data cd ON a.nm_id = cd.article_id AND cd.subject_id = fpd.wb_subject_id AND (
-                    cd.rating IS NULL OR cd.rating = 0.0 OR cd.rating >= 4.5
+                    cd.rating IS NULL OR cd.rating = 0.0 OR cd.rating >= {LOWER_LIMIT_ACCEPTABLE_RATING}
                 ) AND cd.price IS NOT NULL AND cd.price > 0
                 JOIN (
                     SELECT 

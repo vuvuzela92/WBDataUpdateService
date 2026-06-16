@@ -130,7 +130,8 @@ class FinReportService:
         return await self._make_request(
             url=f"fetch_daily_financial_reports?date_from={date_from_str}&date_to={date_to_str}",
             method="POST",
-            retry_delay=600
+            retry_delay=600,
+            timeout=600,
         )
 
     async def fetch_weekly_fin_reports(self, number_of_last_weeks: int = 1) -> bool:
@@ -148,7 +149,8 @@ class FinReportService:
         return await self._make_request(
             url=f"fetch_weekly_financial_reports?date_from={date_from_str}&date_to={date_to_str}",
             method="POST",
-            retry_delay=600
+            retry_delay=600,
+            timeout=600,
         )
 
     async def update_daily_fin_reports_agg(self, number_of_last_days: int = 1) -> bool:
