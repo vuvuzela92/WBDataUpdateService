@@ -417,6 +417,9 @@ async def cleanup():
         scheduler.shutdown(wait=True)
         logger.debug("Scheduler остановлен.")
     
+    await Database.close()
+    logger.debug(f"Пул подключений к базе данных закрыт.")
+
     await AsyncHttpClient.close_all_instances()
     logger.debug("AsyncHttpClient сессии закрыты.")
     

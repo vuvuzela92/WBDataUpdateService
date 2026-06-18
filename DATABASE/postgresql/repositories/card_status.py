@@ -1,8 +1,6 @@
 from typing import Optional
 from enum import StrEnum
 
-from asyncpg import Pool
-
 from DATABASE.database import Database
 
 

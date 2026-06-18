@@ -1,5 +1,3 @@
-from asyncpg import Pool
-
 from DATABASE.postgresql.models.products_data import ProductWBGroup
 from DATABASE.database import Database
 
