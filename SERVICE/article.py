@@ -2,16 +2,19 @@ import asyncio
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Callable, Literal, TypeVar
+from collections import defaultdict
 
 from DATABASE.database import Database
 from DATABASE.postgresql.repositories.article import ArticleTable
+from DATABASE.postgresql.repositories.card_status import CardStatusEnum, CardStatusRepository
 from googlesheet import PCGoogleSheet, safe_batch_update
 from infrastructure.API.rate_limiters.wb_limiter import global_wb_rate_limiter
-from infrastructure.API.wildberries import Card, CardsWBAPI
+from infrastructure.API.wildberries import Card, CardTrashed, CardsWBAPI
 from logger import get_logger
 from response import AsyncHttpClient
 from settings import Setting, get_wb_tokens
 from utils import column_index_to_letter, process_local_vendor_code
+
 
 logger = get_logger()
 
@@ -64,6 +67,37 @@ class ArticleService:
 
         logger.debug(f"Сгруппированы артикула по аккаунтам: {len(grouped_articles)} аккаунтов.")
         return grouped_articles
+    
+    async def get_article_stocks_from_db(self, db: Database) -> dict[int, int]:
+        query = """
+            SELECT 
+                article_id as nm_id,
+                SUM(quantity) AS quantity
+            FROM current_stocks_quantity
+            GROUP BY article_id
+        """
+        rows = await db.fetch(query)
+        return {row["nm_id"]: row["quantity"] for row in rows}
+
+    async def get_all_nm_ids_from_db_by_accounts(self, db: Database) -> dict[str, set[int]]:
+        """
+        Получить все nm_id из таблицы article.
+        """
+        query = """
+            SELECT
+                nm_id,
+                account
+            FROM article
+        """
+
+        rows = await db.fetch(query)
+
+        nm_id_by_account: dict[str, set[int]] = defaultdict(set)
+        
+        for row in rows:
+            nm_id_by_account[row["account"]].add(row["nm_id"])
+
+        return nm_id_by_account
 
     async def execute_update_articles(self):
         """
@@ -72,15 +106,22 @@ class ArticleService:
         logger.info("Запущено обновление данных карточек товаров.")
 
         try:
-            cards_by_account = await self._get_all_cards_by_active_accounts()
-            await self.update_all_metadata_in_gsheet(cards_by_account)
-            await self.update_articles_in_db(cards_by_account)
+            async with Database() as db:
+                cards_by_account = await self._get_all_cards_by_active_accounts()
+                await self.update_all_metadata_in_gsheet(cards_by_account)
+                await self.update_articles_in_db(cards_by_account, db=db)
+                await self.actualize_cards_statuses(db=db, exists_cards_by_account=cards_by_account)
+                await self.update_cards_statuses_in_gsheet(db=db)
             logger.info("Обновление данных карточек товаров завершено.")
         except Exception:
             logger.exception("Ошибка во время обновления данных карточек.")
             raise
 
-    async def update_articles_in_db(self, cards_by_account: dict[str, list[Card]]):
+    async def update_articles_in_db(
+            self, 
+            cards_by_account: dict[str, list[Card]],
+            db: Database,
+    ):
         """
         Обновить таблицу article в БД.
         """
@@ -97,12 +138,35 @@ class ArticleService:
 
         logger.debug(f"Подготовлено {len(records)} записей для обновления таблицы article.")
 
-        async with Database() as connection:
-            async with connection.acquire() as db:
-                article_table = ArticleTable(db=db)
-                await article_table.update_article_data(data=records)
+        article_table = ArticleTable(db=db)
+        await article_table.update_article_data(data=records)
 
         logger.debug("Таблица article обновлена.")
+
+    async def update_cards_statuses_in_gsheet(
+            self,
+            db: Database,
+    ):
+        """
+        Обновить данные по удаленным карточкам в google-таблице.
+        """
+        logger.info("Запущено обновление ЛК удаленных карточек в google-таблице.")
+        # Получить все статусы для карточек
+        cards_statuses = await self._get_card_status_map(db=db)
+        logger.debug(f"Получено записей о статусах: {len(cards_statuses)}")
+        all_values_gsheet = await self._get_all_values_from_gs()
+    
+        logger.debug("Формируем данные для обновления статусов карточек...")
+        statuses_updates = self._prepare_status_updates(
+            status_data=cards_statuses,
+            all_values=all_values_gsheet,
+        )
+        
+        await self._apply_gsheet_updates(
+            updates=[*statuses_updates],
+            log_prefix="Столбца 'Статус карточки товара'"
+        )
+        logger.info("Обновление ЛК удаленных карточек в google-таблице завершено.")
 
     async def update_all_metadata_in_gsheet(
             self,
@@ -137,6 +201,123 @@ class ArticleService:
         )
 
         logger.info("Обновление ЛК, сертификатов и ТНВЭД в google-таблице завершено.")
+
+    async def actualize_cards_statuses(
+            self,
+            db: Database,
+            exists_cards_by_account: dict[str, list[Card]] | None = None,
+    ):
+        """
+        Актуализировать статусы всех карточек.
+        """
+        logger.info("Старт актализации статусов карточек в БД...")
+        # Все существующие карточки на WB со всех аккаунтов
+        logger.debug("Получаем все существующие карточки на WB со всех аккаунтов...")
+        exists_cards_on_wb_by_account = exists_cards_by_account or await self._get_all_cards_by_active_accounts()
+        exists_cards = {card.nm_id for _, cards in exists_cards_on_wb_by_account.items() for card in cards}
+        # Все карточки с WB, которые находятся в корзине
+        logger.debug("Получаем все карточки из корзины на WB со всех аккаунтов...")
+        trashed_cards_on_wb_by_account = await self._get_all_trashed_cards_by_active_accounts()
+        trashed_cards = {card.nm_id for _, cards in trashed_cards_on_wb_by_account.items() for card in cards}
+        # Все карточки, которые есть на WB
+        all_cards_on_wb = exists_cards | trashed_cards
+        # текущие остатки карточек из БД
+        logger.debug("Получаем остатки по всем карточкам из БД...")
+        all_stocks = await self.get_article_stocks_from_db(db=db)
+        # Все артикулы карточек из БД по аккаунтам
+        logger.debug("Получаем все артикулы из БД...")
+        all_articles_from_db_by_accounts = await self.get_all_nm_ids_from_db_by_accounts(db=db)
+        # Все артикулы карточек в БД
+        all_articles_from_db = {nm_id for _, nm_ids in all_articles_from_db_by_accounts.items() for nm_id in nm_ids}
+        # Карточки, которые закрыты или в процессе закрытия по аккаунтам
+        logger.debug("Получаем все закрытые карточки из БД...")
+        closed_cards = await self._get_closed_cards(db=db, nm_ids=all_articles_from_db)
+
+        # Карточки, которые имеют положительные остатки и не закрыты
+        
+        logger.debug("Определяем активные карточки...")
+        active_cards = {nm_id for nm_id in exists_cards if all_stocks.get(nm_id, 0) > 0 and nm_id not in closed_cards}
+        # Карточки, которых нет ни среди существующих на ВБ, ни в корзине на ВБ
+        logger.debug("Определяем удаленные карточки...")
+        deleted_cards = {nm_id for nm_id in all_articles_from_db if nm_id not in all_cards_on_wb}
+
+        # Обновить статусы карточек
+        logger.debug("Обновляем статусы по карточкам в БД...")
+        await self._update_card_statuses(
+            db=db,
+            active_cards=active_cards,
+            trashed_cards=trashed_cards,
+            deleted_cards=deleted_cards,
+            all_cards_by_accounts=all_articles_from_db_by_accounts,
+        )
+
+        logger.info("Заврешили актализацию статусов карточек в БД.")
+
+    async def _update_card_statuses(
+            self,
+            db: Database,
+            active_cards: set[int],
+            deleted_cards: set[int],
+            trashed_cards: set[int],
+            all_cards_by_accounts: dict[str, set[int]]
+    ):
+        """
+        Обовить статусы карточек в БД.
+        """
+        active_cards_by_account: dict[str, list[int]] = defaultdict(list)
+        deleted_cards_by_account: dict[str, list[int]] = defaultdict(list)
+        trashed_cards_by_account: dict[str, list[int]] = defaultdict(list)
+        status_data_pairs: list[tuple[CardStatusEnum, dict[str, list[int]]]] = [
+            (CardStatusEnum.active, active_cards_by_account), 
+            (CardStatusEnum.deleted, deleted_cards_by_account), 
+            (CardStatusEnum.trashed, trashed_cards_by_account)
+        ]
+
+        for account, nm_ids in all_cards_by_accounts.items():
+            for nm_id in nm_ids:
+                if nm_id in active_cards:
+                    active_cards_by_account[account].append(nm_id)
+                elif nm_id in trashed_cards:
+                    trashed_cards_by_account[account].append(nm_id)
+                elif nm_id in deleted_cards:
+                    deleted_cards_by_account[account].append(nm_id)
+
+        repo = CardStatusRepository(db=db)
+        for target_status, data_set in status_data_pairs:
+            for account, nm_ids in data_set.items():
+                await repo.update_card_status(
+                    account=account,
+                    nm_ids=nm_ids,
+                    new_status=target_status,
+                )
+
+    async def _get_closed_cards(self, db: Database, nm_ids: list[int]) -> set[int]:
+        """
+        Получить закрытые карточки товара.
+        """
+        repo = CardStatusRepository(db=db)
+        closed_cards = await repo.get_cards_by_status(
+            nm_ids=nm_ids,
+            statuses=[CardStatusEnum.closed, CardStatusEnum.closing_pending]
+        )
+
+        return {nm_id for _, nm_ids in closed_cards.items() for nm_id in nm_ids}
+
+    async def _get_card_status_map(self, db: Database) -> dict[int, str]:
+        """
+        Получить статусы карточек товара из БД.
+        """
+        # Получить все артикулы из БД
+        logger.debug("Получаем все артикулы карточек из БД...")
+        all_nm_ids_by_accounts = await self.get_all_nm_ids_from_db_by_accounts(db=db)
+        all_nm_ids = [nm_id for _, nm_ids in all_nm_ids_by_accounts.items() for nm_id in nm_ids]
+
+        repo = CardStatusRepository(db=db)
+        logger.debug("Получаем все статусы карточек из БД...")
+        cards_statuses = await repo.get_status_by_nm_ids(nm_ids=all_nm_ids)
+
+        return {nm_id: cards_statuses.get(nm_id, CardStatusEnum.active.value) for nm_id in all_nm_ids}
+
 
     async def _get_all_values_from_gs(self) -> list[list[str]]:
         """
@@ -275,6 +456,21 @@ class ArticleService:
 
         return None
 
+    def _prepare_status_updates(
+            self,
+            status_data: dict[int, str],
+            all_values: list[list[str]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """
+        Подготовить данные по статусам для обновления колонки Статуса карточек.
+        """
+        return self._build_column_updates(
+            values_by_nm_id=status_data,
+            target_header="Статус карточки товара",
+            value_getter=str,
+            all_values=all_values,
+        )
+
     def _prepare_account_updates(
         self,
         accounts_data: dict[int, dict[str, str]],
@@ -394,6 +590,13 @@ class ArticleService:
         """
         tokens = await get_wb_tokens()
         return await self._get_all_cards_by_accounts(list(tokens.keys()))
+    
+    async def _get_all_trashed_cards_by_active_accounts(self) -> dict[str, list[Card]]:
+        """
+        Получить все карточки активных аккаунтов.
+        """
+        tokens = await get_wb_tokens()
+        return await self._get_all_trashed_cards_by_accounts(list(tokens.keys()))
 
     async def _get_all_cards_by_accounts(
         self,
@@ -417,6 +620,29 @@ class ArticleService:
         }
         logger.debug(f"Получены карточки по {len(result)} аккаунтам.")
         return result
+    
+    async def _get_all_trashed_cards_by_accounts(
+        self,
+        accounts: list[str],
+    ) -> dict[str, list[CardTrashed]]:
+        """
+        Получить все карточки из корзины по списку аккаунтов.
+        """
+        if not accounts:
+            logger.debug("Список аккаунтов пуст.")
+            return {}
+
+        global_wb_rate_limiter.set_active_accounts(accounts)
+        tasks = {
+            account: asyncio.create_task(self._get_all_trashed_cards_from_account(account))
+            for account in accounts
+        }
+        result = {
+            account: await task
+            for account, task in tasks.items()
+        }
+        logger.debug(f"Получены карточки из корзины по {len(result)} аккаунтам.")
+        return result
 
     async def _get_all_cards_from_account(self, account: str) -> list[Card]:
         """
@@ -429,9 +655,44 @@ class ArticleService:
             account_name=account,
         )
 
-        cards = await wb_client.get_all_cards()
-        logger.debug(f"Получено {len(cards)} карточек для аккаунта {account}.")
-        return cards
+        all_nm_ids = set()
+        all_cards = []
+        
+        for _ in range(3):
+            cards = await wb_client.get_all_cards()
+            
+            for card in cards:
+                if card.nm_id not in all_nm_ids:
+                    all_cards.append(card)
+                    all_nm_ids.add(card.nm_id)
+
+        logger.debug(f"Получено {len(all_cards)} карточек для аккаунта {account}.")
+        return all_cards
+    
+    async def _get_all_trashed_cards_from_account(self, account: str) -> list[Card]:
+        """
+        Получить все карточки одного аккаунта из корзины.
+        """
+        logger.debug(f"Начинаем получение карточек аккаунта {account}.")
+        session = await self._http_client._ensure_session()
+        wb_client = CardsWBAPI(
+            session=session,
+            account_name=account,
+        )
+
+        all_nm_ids = set()
+        all_cards = []
+        
+        for _ in range(3):
+            cards = await wb_client.get_all_trashed_cards()
+
+            for card in cards:
+                if card.nm_id not in all_nm_ids:
+                    all_cards.append(card)
+                    all_nm_ids.add(card.nm_id)
+
+        logger.debug(f"Получено {len(all_cards)} карточек для аккаунта {account}.")
+        return all_cards
 
     async def _apply_gsheet_updates(
         self,

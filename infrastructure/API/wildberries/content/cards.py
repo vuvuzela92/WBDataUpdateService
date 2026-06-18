@@ -2,7 +2,7 @@ from typing import Optional, AsyncGenerator
 
 from infrastructure.API.wildberries.base.client import HTTPMethod
 from infrastructure.API.wildberries.content.base import ContentWBAPI
-from infrastructure.API.wildberries.content.schemes.card import Card
+from infrastructure.API.wildberries.content.schemes.card import Card, CardTrashed
 from logger import get_logger
 
 logger = get_logger
@@ -12,6 +12,7 @@ class CardsListWBAPI(ContentWBAPI):
     """API-клиент списков карточек товаров WB."""
 
     WB_CARDS_LIST = "/content/v2/get/cards/list"
+    WB_CARDS_TRASH_LIST = "/content/v2/get/cards/trash"
 
     async def _iter_paginated(
         self,
@@ -74,6 +75,25 @@ class CardsListWBAPI(ContentWBAPI):
             for card in cards:
                 yield Card.model_validate(card)
 
+    async def iter_trashed_cards(
+        self,
+        vendor_code: Optional[str] = None,
+        nm_id: Optional[int] = None,
+    ) -> AsyncGenerator[CardTrashed, None]:
+        """Генератор списка карточек в корзине."""
+        payload = {
+            "settings": {
+                "cursor": {"limit": 100},
+                "sort": {"ascending": False}
+            }
+        }
+
+        if vendor_code or nm_id:
+            payload["settings"]["filter"] = {"textSearch": vendor_code or str(nm_id)}
+
+        async for cards in self._iter_paginated(self.WB_CARDS_TRASH_LIST, payload, cursor_key="trashedAt"):
+            for card in cards:
+                yield CardTrashed.model_validate(card)
 
 class CardsWBAPI(CardsListWBAPI):
     """API-клиент карточек товаров WB."""
@@ -98,6 +118,15 @@ class CardsWBAPI(CardsListWBAPI):
         cards = []
 
         async for card in self.iter_exists_cards():
+            cards.append(card)
+
+        return cards
+
+    async def get_all_trashed_cards(self) -> list[CardTrashed]:
+        """Получить все карточки из личного кабинета."""
+        cards = []
+
+        async for card in self.iter_trashed_cards():
             cards.append(card)
 
         return cards
