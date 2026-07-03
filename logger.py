@@ -1,12 +1,33 @@
-import os
-import inspect
 import datetime
-from loguru import logger as loguru_logger
+import inspect
+import os
+import sys
 from functools import wraps
+
+from loguru import logger as loguru_logger
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_DIR = os.path.join(BASE_DIR, "logging")
 os.makedirs(LOG_DIR, exist_ok=True)
+
+
+def _configure_console_logging() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+
+    loguru_logger.remove()
+    loguru_logger.add(
+        sys.stderr,
+        format="{time:YYYY-MM-DD HH:mm:ss} | {level} | {message}",
+        level="DEBUG",
+        enqueue=True,
+        colorize=False,
+    )
+
+
+_configure_console_logging()
 
 
 def get_logger():
@@ -27,6 +48,7 @@ def get_logger():
         compression="zip",
         level="DEBUG",
         enqueue=True,
+        encoding="utf-8",
     )
     return loguru_logger
 
@@ -48,10 +70,13 @@ def log_job(func):
             log_filename,
             format="{time:YYYY-MM-DD at HH:mm:ss} | {level} | {name}:{function}:{line} - {message}",
             level="INFO",
-            filter=filter_func
+            filter=filter_func,
+            encoding="utf-8",
         )
         with loguru_logger.contextualize(job=job_name):
-            loguru_logger.info(f"Начало выполнения задачи '{job_name}' в файле {job_file} (время: {timestamp})")
+            loguru_logger.info(
+                f"Начало выполнения задачи '{job_name}' в файле {job_file} (время: {timestamp})"
+            )
             try:
                 result = await func(*args, **kwargs)
                 loguru_logger.info(f"Задача '{job_name}' завершена успешно")

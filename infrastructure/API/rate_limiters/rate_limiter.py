@@ -1,7 +1,7 @@
 import asyncio
+import time
 from collections import defaultdict
 from dataclasses import dataclass
-import time
 from typing import Optional
 
 from logger import get_logger
@@ -39,9 +39,11 @@ class RateLimiter:
 
     def _get_interval(self, endpoint: str) -> float:
         """Получить интервал для эндпоинта."""
-        raw_interval = self.config.endpoint_overrides.get(
-            endpoint, self.config.base_interval
-        ) if self.config.endpoint_overrides else self.config.base_interval
+        raw_interval = (
+            self.config.endpoint_overrides.get(endpoint, self.config.base_interval)
+            if self.config.endpoint_overrides
+            else self.config.base_interval
+        )
         return raw_interval * self.config.safety_margin
 
     def _get_lock_key(self, endpoint: str) -> str:
@@ -61,7 +63,9 @@ class RateLimiter:
 
             if elapsed < interval:
                 delay = interval - elapsed
-                logger.debug(f"[{self.limiter_name}] Задержка рейт-лимитинга: {delay:.2f}с для {endpoint}")
+                logger.debug(
+                    f"[{self.limiter_name}] Задержка рейт-лимитинга: {delay:.2f}с для {endpoint}"
+                )
                 await asyncio.sleep(delay)
 
             self._last_request_times[lock_key] = time.monotonic()

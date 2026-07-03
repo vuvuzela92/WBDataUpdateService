@@ -9,6 +9,7 @@ from DATABASE.postgresql.repositories.article import ArticleTable
 from DATABASE.postgresql.repositories.card_status import CardStatusEnum, CardStatusRepository
 from googlesheet import PCGoogleSheet, safe_batch_update
 from infrastructure.API.rate_limiters.wb_limiter import global_wb_rate_limiter
+from infrastructure.API.wildberries.base.exceptions import WBAPIError
 from infrastructure.API.wildberries import Card, CardTrashed, CardsWBAPI
 from logger import get_logger
 from response import AsyncHttpClient
@@ -116,6 +117,8 @@ class ArticleService:
         except Exception:
             logger.exception("Ошибка во время обновления данных карточек.")
             raise
+        finally:
+            await self._http_client.close()
 
     async def update_articles_in_db(
             self, 
@@ -657,10 +660,21 @@ class ArticleService:
 
         all_nm_ids = set()
         all_cards = []
-        
-        for _ in range(3):
-            cards = await wb_client.get_all_cards()
-            
+
+        for attempt in range(1, 4):
+            try:
+                cards = await wb_client.get_all_cards()
+            except WBAPIError as exc:
+                if attempt == 3:
+                    raise
+                wait_time = attempt * 2
+                logger.warning(
+                    f"Не удалось получить карточки аккаунта {account}: {exc}. "
+                    f"Повтор через {wait_time}с ({attempt}/3)."
+                )
+                await asyncio.sleep(wait_time)
+                continue
+
             for card in cards:
                 if card.nm_id not in all_nm_ids:
                     all_cards.append(card)
@@ -682,9 +696,20 @@ class ArticleService:
 
         all_nm_ids = set()
         all_cards = []
-        
-        for _ in range(3):
-            cards = await wb_client.get_all_trashed_cards()
+
+        for attempt in range(1, 4):
+            try:
+                cards = await wb_client.get_all_trashed_cards()
+            except WBAPIError as exc:
+                if attempt == 3:
+                    raise
+                wait_time = attempt * 2
+                logger.warning(
+                    f"Не удалось получить карточки из корзины аккаунта {account}: {exc}. "
+                    f"Повтор через {wait_time}с ({attempt}/3)."
+                )
+                await asyncio.sleep(wait_time)
+                continue
 
             for card in cards:
                 if card.nm_id not in all_nm_ids:
